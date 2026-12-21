@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import "./App.css";
 // Load saved data from localStorage
 function getSavedData(key, defaultValue) {
@@ -39,7 +38,6 @@ const navigation = [
   { name: "Menu", icon: "☷" },
   { name: "Kitchen", icon: "♨" },
   { name: "Inventory", icon: "📦" },
-  { name: "Customers", icon: "♙" },
   { name: "Staff", icon: "♧" },
   { name: "Daily Closing", icon: "💰" },
   { name: "Reports", icon: "▥" },
@@ -326,7 +324,19 @@ function MenuManagement({ items, setItems }) {
   );
 }
 
-function POSBilling({ menuItems, setOrders, tables, setTables, settings }) {
+
+
+function POSBilling({
+  menuItems,
+  setOrders,
+  tables,
+  setTables,
+  settings,
+  customers,
+  setCustomers,
+}) {
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [cart, setCart] = useState([]);
   const [selectedTable, setSelectedTable] = useState("");
   const [search, setSearch] = useState("");
@@ -338,37 +348,57 @@ function POSBilling({ menuItems, setOrders, tables, setTables, settings }) {
   const gstRate = Number(settings.gstRate) || 0;
 
   const availableItems = menuItems.filter(
-    (item) => item.available && item.name.toLowerCase().includes(search.toLowerCase())
+    (item) =>
+      item.available &&
+      item.name.toLowerCase().includes(search.toLowerCase())
   );
 
+  // ADD FOOD ITEM TO CART
   const addToCart = (item) => {
     setCart((prev) => {
       const existing = prev.find((p) => p.id === item.id);
+
       if (existing) {
         return prev.map((p) =>
-          p.id === item.id ? { ...p, quantity: p.quantity + 1 } : p
+          p.id === item.id
+            ? { ...p, quantity: p.quantity + 1 }
+            : p
         );
       }
+
       return [...prev, { ...item, quantity: 1 }];
     });
   };
 
+  // UPDATE ITEM QUANTITY
   const updateQuantity = (id, change) => {
     setCart((prev) =>
       prev
         .map((item) =>
-          item.id === id ? { ...item, quantity: item.quantity + change } : item
+          item.id === id
+            ? { ...item, quantity: item.quantity + change }
+            : item
         )
         .filter((item) => item.quantity > 0)
     );
   };
 
-  const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const discountAmount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
+  // BILL CALCULATION
+  const subtotal = cart.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0
+  );
+
+  const discountAmount = Math.min(
+    subtotal,
+    Math.max(0, Number(discount) || 0)
+  );
+
   const taxableAmount = subtotal - discountAmount;
-  const gst = taxableAmount * gstRate / 100;
+  const gst = (taxableAmount * gstRate) / 100;
   const total = taxableAmount + gst;
 
+  // COMPLETE ORDER
   const checkout = () => {
     if (cart.length === 0) {
       alert("Please add items to the cart.");
@@ -380,46 +410,143 @@ function POSBilling({ menuItems, setOrders, tables, setTables, settings }) {
       return;
     }
 
+    const cleanName = customerName.trim();
+    const cleanPhone = customerPhone.replace(/\D/g, "");
+
+    if (!cleanName) {
+      alert("Please enter the customer name.");
+      return;
+    }
+
+    if (cleanPhone.length !== 10) {
+      alert("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+
     const selectedTableData = tables.find(
       (table) => table.id === Number(selectedTable)
     );
 
+    // FIND EXISTING CUSTOMER
+    const safeCustomers = Array.isArray(customers)
+      ? customers
+      : [];
+
+    const existingCustomer = safeCustomers.find(
+      (customer) =>
+        String(customer.phone || "").replace(/\D/g, "") === cleanPhone
+    );
+
+    const customerId =
+      existingCustomer?.id || Date.now();
+
+    // SAVE OR UPDATE CUSTOMER
+    setCustomers((previous) => {
+      const customerList = Array.isArray(previous)
+        ? previous
+        : [];
+
+      const existing = customerList.find(
+        (customer) =>
+          String(customer.phone || "").replace(/\D/g, "") === cleanPhone
+      );
+
+      if (existing) {
+        return customerList.map((customer) =>
+          customer.id === existing.id
+            ? {
+                ...customer,
+                name: cleanName,
+                phone: cleanPhone,
+              }
+            : customer
+        );
+      }
+
+      return [
+        ...customerList,
+        {
+          id: customerId,
+          name: cleanName,
+          phone: cleanPhone,
+          email: "",
+          createdAt: new Date().toISOString(),
+        },
+      ];
+    });
+
+    // CREATE ORDER
+    // IMPORTANT: Save a full ISO timestamp for Kitchen timer.
+    const orderCreatedAt = new Date().toISOString();
+
     const newOrder = {
-      id: `${settings.orderPrefix || "ORD"}-${Date.now().toString().slice(-6)}`,
+      id: `${settings.orderPrefix || "ORD"}-${Date.now()
+        .toString()
+        .slice(-6)}`,
+
+      customerId,
+      customerName: cleanName,
+      customerPhone: cleanPhone,
+
       items: [...cart],
       orderType,
-      tableId: orderType === "Dine-in" ? Number(selectedTable) : null,
-      tableName: orderType === "Dine-in" ? selectedTableData?.name : null,
+
+      tableId:
+        orderType === "Dine-in"
+          ? Number(selectedTable)
+          : null,
+
+      tableName:
+        orderType === "Dine-in"
+          ? selectedTableData?.name
+          : null,
+
       paymentMethod,
       subtotal,
       discount: discountAmount,
       gst,
       total,
+
       status: "Pending",
-      createdAt: new Date().toLocaleTimeString(),
-      createdAtISO: new Date().toISOString(),
+
+      // Both fields contain the same full timestamp.
+      createdAt: orderCreatedAt,
+      createdAtISO: orderCreatedAt,
     };
 
-    setOrders((previous) => [...previous, newOrder]);
+    // SAVE ORDER
+    setOrders((previous) => [
+      ...previous,
+      newOrder,
+    ]);
 
+    // MARK TABLE OCCUPIED
     if (orderType === "Dine-in") {
       setTables((prev) =>
         prev.map((table) =>
           table.id === Number(selectedTable)
-            ? { ...table, status: "Occupied" }
+            ? {
+                ...table,
+                status: "Occupied",
+              }
             : table
         )
       );
     }
 
     alert("Order successfully sent to kitchen!");
+
+    // CLEAR BILLING FIELDS
     setCart([]);
     setSelectedTable("");
     setDiscount("0");
+    setCustomerName("");
+    setCustomerPhone("");
   };
 
   return (
     <div className="pos-page">
+
       <div className="pos-header">
         <div>
           <h2>POS Billing</h2>
@@ -428,7 +555,10 @@ function POSBilling({ menuItems, setOrders, tables, setTables, settings }) {
       </div>
 
       <div className="pos-layout">
+
+        {/* MENU SECTION */}
         <div className="pos-menu">
+
           <input
             placeholder="Search food items..."
             value={search}
@@ -436,152 +566,688 @@ function POSBilling({ menuItems, setOrders, tables, setTables, settings }) {
           />
 
           <div className="pos-food-grid">
+
             {availableItems.map((item) => (
-              <button className="pos-food-card" key={item.id} onClick={() => addToCart(item)}>
+              <button
+                className="pos-food-card"
+                key={item.id}
+                onClick={() => addToCart(item)}
+              >
                 <h3>{item.name}</h3>
                 <p>{item.category}</p>
-                <strong>{symbol}{item.price}</strong>
+
+                <strong>
+                  {symbol}{item.price}
+                </strong>
+
                 <span>+ Add to order</span>
               </button>
             ))}
-            {availableItems.length === 0 && <p>No available menu items found.</p>}
+
+            {availableItems.length === 0 && (
+              <p>No available menu items found.</p>
+            )}
+
           </div>
         </div>
 
+        {/* CART SECTION */}
         <div className="pos-cart">
+
           <h2>Current Order</h2>
 
           <label>Order Type</label>
-          <select value={orderType} onChange={(e) => setOrderType(e.target.value)}>
+
+          <select
+            value={orderType}
+            onChange={(e) => {
+              setOrderType(e.target.value);
+              setSelectedTable("");
+            }}
+          >
             <option>Dine-in</option>
             <option>Takeaway</option>
             <option>Delivery</option>
           </select>
 
+          {/* TABLE SELECTION */}
           {orderType === "Dine-in" && (
             <>
               <label>Select Table</label>
-              <select value={selectedTable} onChange={(e) => setSelectedTable(e.target.value)}>
+
+              <select
+                value={selectedTable}
+                onChange={(e) =>
+                  setSelectedTable(e.target.value)
+                }
+              >
                 <option value="">Choose a table</option>
-                {tables.filter((table) => table.status === "Available").map((table) => (
-                  <option key={table.id} value={table.id}>
-                    {table.name} - {table.capacity} Seats
-                  </option>
-                ))}
+
+                {tables
+                  .filter(
+                    (table) => table.status === "Available"
+                  )
+                  .map((table) => (
+                    <option
+                      key={table.id}
+                      value={table.id}
+                    >
+                      {table.name} - {table.capacity} Seats
+                    </option>
+                  ))}
               </select>
             </>
           )}
 
+          {/* CUSTOMER DETAILS */}
+          <div className="customer-details">
+
+            <h3>Customer Details</h3>
+
+            <input
+              type="text"
+              placeholder="Enter Customer Name"
+              value={customerName}
+              onChange={(e) =>
+                setCustomerName(e.target.value)
+              }
+            />
+
+            <input
+              type="tel"
+              placeholder="Enter 10-digit Mobile Number"
+              value={customerPhone}
+              onChange={(e) =>
+                setCustomerPhone(
+                  e.target.value.replace(/\D/g, "").slice(0, 10)
+                )
+              }
+              maxLength={10}
+            />
+
+          </div>
+
+          {/* CART ITEMS */}
           <div className="pos-cart-items">
+
             {cart.length === 0 ? (
               <p>No items added yet.</p>
             ) : (
               cart.map((item) => (
-                <div className="pos-cart-item" key={item.id}>
+                <div
+                  className="pos-cart-item"
+                  key={item.id}
+                >
+
                   <div>
                     <strong>{item.name}</strong>
-                    <p>{symbol}{item.price} each</p>
+                    <p>
+                      {symbol}{item.price} each
+                    </p>
                   </div>
+
                   <div className="pos-quantity">
-                    <button onClick={() => updateQuantity(item.id, -1)}>-</button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateQuantity(item.id, -1)
+                      }
+                    >
+                      -
+                    </button>
+
                     <span>{item.quantity}</span>
-                    <button onClick={() => updateQuantity(item.id, 1)}>+</button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateQuantity(item.id, 1)
+                      }
+                    >
+                      +
+                    </button>
+
                   </div>
+
                 </div>
               ))
             )}
+
           </div>
 
+          {/* BILL DETAILS */}
           <div className="pos-bill">
-            <p>Subtotal <strong>{symbol}{subtotal.toFixed(2)}</strong></p>
+
+            <p>
+              Subtotal
+              <strong>
+                {symbol}{subtotal.toFixed(2)}
+              </strong>
+            </p>
+
             <label>Discount ({symbol})</label>
+
             <input
               type="number"
               min="0"
               value={discount}
-              onChange={(e) => setDiscount(e.target.value)}
+              onChange={(e) =>
+                setDiscount(e.target.value)
+              }
             />
-            <p>GST ({gstRate}%) <strong>{symbol}{gst.toFixed(2)}</strong></p>
-            <h3>Total <span>{symbol}{total.toFixed(2)}</span></h3>
+
+            <p>
+              GST ({gstRate}%)
+              <strong>
+                {symbol}{gst.toFixed(2)}
+              </strong>
+            </p>
+
+            <h3>
+              Total
+              <span>
+                {symbol}{total.toFixed(2)}
+              </span>
+            </h3>
+
           </div>
 
+          {/* PAYMENT METHOD */}
           <label>Payment Method</label>
-          <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+
+          <select
+            value={paymentMethod}
+            onChange={(e) =>
+              setPaymentMethod(e.target.value)
+            }
+          >
             <option>Cash</option>
             <option>UPI</option>
             <option>Card</option>
           </select>
 
-          <button className="pos-checkout" onClick={checkout}>Complete Order</button>
-          <p className="pos-note">Demo checkout only. No actual payment is processed.</p>
+          {/* COMPLETE ORDER */}
+          <button
+            type="button"
+            className="pos-checkout"
+            onClick={checkout}
+          >
+            Complete Order
+          </button>
+
+          <p className="pos-note">
+            Demo checkout only. No actual payment is processed.
+          </p>
+
         </div>
       </div>
     </div>
   );
 }
 
+
+
+
+
+
 function KitchenDisplay({ orders, setOrders }) {
-  const updateStatus = (orderId, newStatus) => {
+  // NOTIFICATION STATES
+  const [newOrderAlert, setNewOrderAlert] = useState(() => {
+    try {
+      return JSON.parse(
+        localStorage.getItem("kitchenNewOrderAlerts") || "[]"
+      );
+    } catch {
+      return [];
+    }
+  });
+
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  // LIVE KITCHEN TIMER
+const [currentTime, setCurrentTime] = useState(Date.now());
+
+useEffect(() => {
+  const timer = setInterval(() => {
+    setCurrentTime(Date.now());
+  }, 1000);
+
+  return () => clearInterval(timer);
+}, []);
+  const knownOrderIds = useRef(null);
+  const audioContextRef = useRef(null);
+
+  // SAVE NOTIFICATIONS
+  useEffect(() => {
+    localStorage.setItem(
+      "kitchenNewOrderAlerts",
+      JSON.stringify(newOrderAlert)
+    );
+  }, [newOrderAlert]);
+
+  // DETECT NEW ORDERS
+  useEffect(() => {
+    if (!Array.isArray(orders)) return;
+
+    const currentIds = new Set(
+      orders.map((order) => String(order.id))
+    );
+
+    // Ignore existing orders when Kitchen first opens
+    if (knownOrderIds.current === null) {
+      knownOrderIds.current = currentIds;
+      return;
+    }
+
+    const arrivedOrders = orders.filter(
+      (order) =>
+        !knownOrderIds.current.has(String(order.id))
+    );
+
+    if (arrivedOrders.length > 0) {
+      setNewOrderAlert((prev) => {
+        const updated = new Set(prev);
+
+        arrivedOrders.forEach((order) => {
+          updated.add(String(order.id));
+        });
+
+        return Array.from(updated);
+      });
+
+      // Play notification sound
+      if (soundEnabled && audioContextRef.current) {
+        const context = audioContextRef.current;
+
+        if (context.state === "running") {
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+
+          oscillator.connect(gain);
+          gain.connect(context.destination);
+
+          oscillator.frequency.value = 880;
+          gain.gain.value = 0.15;
+
+          oscillator.start();
+          oscillator.stop(context.currentTime + 0.35);
+        }
+      }
+    }
+
+    knownOrderIds.current = currentIds;
+  }, [orders, soundEnabled]);
+
+  // ENABLE NOTIFICATION SOUND
+  
+const enableKitchenSound = async () => {
+  try {
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
+
+    if (!AudioContextClass) {
+      alert("Audio is not supported by this browser.");
+      return;
+    }
+
+    if (!audioContextRef.current) {
+      audioContextRef.current = new AudioContextClass();
+    }
+
+    const context = audioContextRef.current;
+
+    await context.resume();
+
+    // Test notification sound
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+
+    oscillator.type = "sine";
+    oscillator.frequency.value = 880;
+
+    gain.gain.setValueAtTime(0.3, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      context.currentTime + 0.7
+    );
+
+    oscillator.start(context.currentTime);
+    oscillator.stop(context.currentTime + 0.7);
+
+    setSoundEnabled(true);
+
+  } catch (error) {
+    console.error("Sound error:", error);
+    alert("Could not enable sound. Check browser permissions.");
+  }
+};
+
+
+  // CHECK / UNCHECK KITCHEN ITEMS
+  const toggleItem = (orderId, itemKey, isChecked) => {
     setOrders((prev) =>
-      prev.map((order) => order.id === orderId ? { ...order, status: newStatus } : order)
+      prev.map((order) => {
+        if (order.id !== orderId) return order;
+
+        const items = order.items || [];
+        
+        const preparedItems = order.preparedItems || [];
+
+        const updatedPreparedItems = isChecked
+          ? [...new Set([...preparedItems, itemKey])]
+          : preparedItems.filter((key) => key !== itemKey);
+
+        const allItemsCompleted =
+          items.length > 0 &&
+          items.every((item, index) =>
+            updatedPreparedItems.includes(
+              String(item.id ?? index)
+            )
+          );
+
+        return {
+          ...order,
+          preparedItems: updatedPreparedItems,
+          status: allItemsCompleted
+            ? "Awaiting Confirmation"
+            : "Preparing"
+        };
+      })
     );
   };
 
-  const columns = [
-    { title: "Pending", status: "Pending" },
-    { title: "Preparing", status: "Preparing" },
-    { title: "Ready", status: "Ready" },
-  ];
+  // CONFIRM COMPLETED ORDER
+  const confirmOrder = (orderId) => {
+    const confirmed = window.confirm(
+      "Have you verified this order and confirmed that all items are ready?"
+    );
 
-  return (
-    <div className="kitchen-page">
-      <div className="kitchen-header">
-        <h2>Kitchen Display System</h2>
-        <p>Manage incoming restaurant orders</p>
-      </div>
+    if (!confirmed) return;
 
-      <div className="kitchen-columns">
-        {columns.map((column) => {
-          const columnOrders = orders.filter((order) => order.status === column.status);
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.id === orderId
+          ? { ...order, status: "Completed" }
+          : order
+      )
+    );
+  };
+
+  // REOPEN COMPLETED ORDER
+  const reopenOrder = (orderId) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to reopen this completed order?"
+    );
+
+    if (!confirmed) return;
+
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.id === orderId
+          ? { ...order, status: "Preparing" }
+          : order
+      )
+    );
+  };
+
+  // SEPARATE NEW AND COMPLETED ORDERS
+  const newOrders = orders.filter(
+    (order) => order.status !== "Completed"
+  );
+
+  const completedOrders = orders.filter(
+    (order) => order.status === "Completed"
+  );
+
+  // RENDER ORDER CARD
+  const renderOrder = (order, isCompleted = false) => {
+    const items = order.items || [];
+    console.log("Order createdAt:", order.createdAt);
+// CALCULATE ORDER ELAPSED TIME
+const orderStartTime = new Date(order.createdAt).getTime();
+
+const elapsedSeconds = Number.isFinite(orderStartTime)
+  ? Math.max(0, Math.floor((currentTime - orderStartTime) / 1000))
+  : 0;
+
+const minutes = Math.floor(elapsedSeconds / 60);
+const seconds = elapsedSeconds % 60;
+
+const timerText =
+  `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+const timerWarning = minutes >= 15;
+const timerCritical = minutes >= 30;
+    const allItemsChecked =
+      items.length > 0 &&
+      items.every((item, index) =>
+        (order.preparedItems || []).includes(
+          String(item.id ?? index)
+        )
+      );
+
+    const preparedCount = items.filter((item, index) =>
+      (order.preparedItems || []).includes(
+        String(item.id ?? index)
+      )
+    ).length;
+
+    const progressPercent =
+      items.length > 0
+        ? (preparedCount / items.length) * 100
+        : 0;
+
+    const orderColorClass =
+      isCompleted || allItemsChecked
+        ? "kitchen-order-green"
+        : preparedCount > 0
+          ? "kitchen-order-yellow"
+          : "";
+
+    return (
+      <div
+        className={`kitchen-order ${orderColorClass}`}
+        key={order.id}
+      >
+        <h3>{order.id}</h3>
+
+        <p className="kitchen-customer">
+          Customer: {order.customerName || "Walk-in Customer"}
+        </p>
+
+        <p>
+          <strong>Mobile:</strong>{" "}
+          {order.customerPhone || "Not provided"}
+        </p>
+
+        <p>{order.orderType} · {order.createdAt}</p>
+        <div className={`kitchen-timer ${timerCritical ? "timer-critical" : timerWarning ? "timer-warning" : ""}`}>
+  <span>⏱️ Order Time</span>
+  <strong>{timerText}</strong>
+  {timerCritical && <span>Delayed Order!</span>}
+  {!timerCritical && timerWarning && <span>Taking longer than expected</span>}
+</div>
+
+        {order.tableName && (
+          <p className="kitchen-table-number">
+            <strong>Table:</strong> {order.tableName}
+          </p>
+        )}
+
+        <hr />
+
+        {items.map((item, index) => {
+          const itemKey = String(item.id ?? index);
+          const isChecked = (order.preparedItems || []).includes(
+            itemKey
+          );
 
           return (
-            <div className="kitchen-column" key={column.status}>
-              <h3>{column.title} ({columnOrders.length})</h3>
-              {columnOrders.length === 0 && <p className="kitchen-empty">No orders</p>}
+            <label className="kitchen-item" key={itemKey}>
+              <input
+                type="checkbox"
+                checked={isCompleted || isChecked}
+                disabled={isCompleted}
+                onChange={(e) =>
+                  toggleItem(
+                    order.id,
+                    itemKey,
+                    e.target.checked
+                  )
+                }
+              />
 
-              {columnOrders.map((order) => (
-                <div className="kitchen-order" key={order.id}>
-                  <h3>{order.id}</h3>
-                  <p>{order.orderType} · {order.createdAt}</p>
-                  {order.tableName && (
-                    <p className="kitchen-table-number"><strong>Table:</strong> {order.tableName}</p>
-                  )}
-                  <hr />
-                  {order.items.map((item) => (
-                    <div className="kitchen-item" key={item.id}>
-                      <strong>{item.quantity} ×</strong>
-                      <span>{item.name}</span>
-                    </div>
-                  ))}
-                  <hr />
-                  <strong>₹{order.total.toFixed(2)}</strong>
-
-                  {order.status === "Pending" && (
-                    <button onClick={() => updateStatus(order.id, "Preparing")}>Start Preparing</button>
-                  )}
-                  {order.status === "Preparing" && (
-                    <button onClick={() => updateStatus(order.id, "Ready")}>Mark as Ready</button>
-                  )}
-                  {order.status === "Ready" && <span className="kitchen-ready">Order Ready ✓</span>}
-                </div>
-              ))}
-            </div>
+              <strong>{item.quantity} ×</strong>
+              <span>{item.name}</span>
+            </label>
           );
         })}
+
+        <div className="kitchen-progress">
+          <div className="kitchen-progress-info">
+            <strong>Preparation Progress</strong>
+            <span>
+              {preparedCount}/{items.length} items
+            </span>
+          </div>
+
+          <div className="kitchen-progress-track">
+            <div
+              className="kitchen-progress-fill"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+
+          <p>{Math.round(progressPercent)}% Completed</p>
+        </div>
+
+        <hr />
+
+        <strong>
+          ₹{Number(order.total || 0).toFixed(2)}
+        </strong>
+
+        {!isCompleted && allItemsChecked && (
+          <div className="kitchen-confirm-box">
+            <p>✓ All items prepared. Please verify this order.</p>
+
+            <button
+              type="button"
+              className="kitchen-confirm-button"
+              onClick={() => confirmOrder(order.id)}
+            >
+              Confirm Order
+            </button>
+          </div>
+        )}
+
+        {isCompleted && (
+          <div className="kitchen-reopen-box">
+            <span className="kitchen-ready">
+              Order Completed ✓
+            </span>
+
+            <button
+              type="button"
+              className="kitchen-reopen-button"
+              onClick={() => reopenOrder(order.id)}
+            >
+              Reopen Order
+            </button>
+          </div>
+        )}
       </div>
+    );
+  };
+
+  // KITCHEN PAGE
+  return (
+    <div className="kitchen-page">
+
+      <div className="kitchen-header">
+        <h2>Kitchen Display System</h2>
+        <p>Manage and verify restaurant orders</p>
+      </div>
+
+      {/* NOTIFICATION CONTROLS */}
+      <div className="kitchen-notification-controls">
+        <button
+          type="button"
+          className="kitchen-sound-button"
+          onClick={enableKitchenSound}
+        >
+          {soundEnabled
+            ? "🔊 Sound Enabled"
+            : "🔔 Enable Order Sound"}
+        </button>
+      </div>
+
+      {/* NEW ORDER ALERT */}
+      {newOrderAlert.length > 0 && (
+        <div className="kitchen-new-order-alert">
+          <div>
+            <strong>🔔 NEW ORDER RECEIVED!</strong>
+            <p>
+              {newOrderAlert.length} new order(s) received:{" "}
+              {newOrderAlert.join(", ")}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setNewOrderAlert([])}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* NEW ORDERS SECTION */}
+      <div className="kitchen-section">
+        <h2>
+          New Orders
+          <span className="kitchen-new-order-count">
+            {newOrders.length}
+          </span>
+        </h2>
+
+        <div className="kitchen-order-list">
+          {newOrders.length === 0 && (
+            <p className="kitchen-empty">No new orders</p>
+          )}
+
+          {newOrders.map((order) => renderOrder(order))}
+        </div>
+      </div>
+
+      {/* COMPLETED ORDERS SECTION */}
+      <div className="kitchen-section completed-section">
+        <h2>
+          Completed Orders ({completedOrders.length})
+        </h2>
+
+        <div className="kitchen-order-list">
+          {completedOrders.length === 0 && (
+            <p className="kitchen-empty">
+              No completed orders
+            </p>
+          )}
+
+          {completedOrders.map((order) =>
+            renderOrder(order, true)
+          )}
+        </div>
+      </div>
+
     </div>
   );
 }
+
+
+
 
 function TableManagement({ tables, setTables }) {
   const [tableName, setTableName] = useState("");
@@ -2589,13 +3255,15 @@ function Dashboard() {
             </section>
           </>
         ) : activePage === "POS / Orders" ? (
-          <POSBilling
-            menuItems={menuItems}
-            setOrders={setOrders}
-            tables={tables}
-            setTables={setTables}
-            settings={settings}
-          />
+         <POSBilling
+  menuItems={menuItems}
+  setOrders={setOrders}
+  tables={tables}
+  setTables={setTables}
+  settings={settings}
+  customers={customers}
+  setCustomers={setCustomers}
+/>
         ) : activePage === "Menu" ? (
           <MenuManagement
             items={menuItems}

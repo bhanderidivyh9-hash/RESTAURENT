@@ -1,0 +1,2656 @@
+
+import { useEffect, useState } from "react";
+import "./App.css";
+// Load saved data from localStorage
+function getSavedData(key, defaultValue) {
+  try {
+    const savedData = localStorage.getItem(key);
+
+    return savedData !== null
+      ? JSON.parse(savedData)
+      : defaultValue;
+  } catch (error) {
+    console.error(`Error loading ${key}:`, error);
+    return defaultValue;
+  }
+}
+
+// Custom hook for automatic data saving
+function usePersistentState(key, defaultValue) {
+  const [value, setValue] = useState(() =>
+    getSavedData(key, defaultValue)
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      console.error(`Error saving ${key}:`, error);
+    }
+  }, [key, value]);
+
+  return [value, setValue];
+}
+
+const navigation = [
+  { name: "Dashboard", icon: "▦" },
+  { name: "POS / Orders", icon: "🛒" },
+  { name: "Tables", icon: "▤" },
+  { name: "Menu", icon: "☷" },
+  { name: "Kitchen", icon: "♨" },
+  { name: "Inventory", icon: "📦" },
+  { name: "Customers", icon: "♙" },
+  { name: "Staff", icon: "♧" },
+  { name: "Daily Closing", icon: "💰" },
+  { name: "Reports", icon: "▥" },
+];
+
+const weeklySales = [
+  { day: "Mon", value: 45 },
+  { day: "Tue", value: 70 },
+  { day: "Wed", value: 55 },
+  { day: "Thu", value: 85 },
+  { day: "Fri", value: 65 },
+  { day: "Sat", value: 95 },
+  { day: "Sun", value: 78 },
+];
+
+const popularItems = [
+  { name: "Paneer Butter Masala", category: "Main Course", sold: 125, price: 280, emoji: "🍛" },
+  { name: "Veg Biryani", category: "Rice", sold: 98, price: 220, emoji: "🍚" },
+  { name: "Masala Dosa", category: "South Indian", sold: 86, price: 140, emoji: "🥞" },
+  { name: "Cold Coffee", category: "Beverages", sold: 74, price: 120, emoji: "🥤" },
+];
+
+const initialMenuItems = [
+  { id: 1, name: "Paneer Butter Masala", category: "Main Course", price: 280, available: true },
+  { id: 2, name: "Veg Biryani", category: "Rice", price: 220, available: true },
+  { id: 3, name: "Masala Dosa", category: "South Indian", price: 140, available: true },
+  { id: 4, name: "Cold Coffee", category: "Beverages", price: 120, available: true },
+  { id: 5, name: "Veg Burger", category: "Fast Food", price: 100, available: false },
+];
+
+const defaultSettings = {
+  restaurantName: "My Restaurant",
+  phone: "9876543210",
+  email: "restaurant@gmail.com",
+  address: "Surat, Gujarat, India",
+  gstNumber: "",
+  gstRate: "5",
+  currency: "INR",
+  orderPrefix: "ORD",
+  receiptFooter: "Thank you! Visit Again.",
+};
+
+const currencySymbols = {
+  INR: "₹",
+  USD: "$",
+  EUR: "€",
+  GBP: "£",
+};
+
+function MenuManagement({ items, setItems }) {
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [searchItem, setSearchItem] = useState("");
+  const [form, setForm] = useState({
+    name: "",
+    category: "Main Course",
+    price: "",
+  });
+
+  const categories = [
+    "Main Course",
+    "Rice",
+    "South Indian",
+    "Beverages",
+    "Fast Food",
+    "Desserts",
+    "Starters",
+  ];
+
+  const filteredItems = items.filter((item) =>
+    `${item.name} ${item.category}`
+      .toLowerCase()
+      .includes(searchItem.toLowerCase())
+  );
+
+  const openAddForm = () => {
+    setEditingId(null);
+    setForm({ name: "", category: "Main Course", price: "" });
+    setShowForm(true);
+  };
+
+  const openEditForm = (item) => {
+    setEditingId(item.id);
+    setForm({
+      name: item.name,
+      category: item.category,
+      price: String(item.price),
+    });
+    setShowForm(true);
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    const price = Number(form.price);
+
+    if (!form.name.trim() || !Number.isFinite(price) || price <= 0) {
+      alert("Enter a valid food name and price.");
+      return;
+    }
+
+    if (editingId !== null) {
+      setItems((previous) =>
+        previous.map((item) =>
+          item.id === editingId
+            ? { ...item, name: form.name.trim(), category: form.category, price }
+            : item
+        )
+      );
+    } else {
+      setItems((previous) => [
+        ...previous,
+        {
+          id: Date.now(),
+          name: form.name.trim(),
+          category: form.category,
+          price,
+          available: true,
+        },
+      ]);
+    }
+
+    setShowForm(false);
+    setEditingId(null);
+  };
+
+  const deleteItem = (id) => {
+    if (window.confirm("Are you sure you want to delete this food item?")) {
+      setItems((previous) => previous.filter((item) => item.id !== id));
+    }
+  };
+
+  const toggleAvailability = (id) => {
+    setItems((previous) =>
+      previous.map((item) =>
+        item.id === id ? { ...item, available: !item.available } : item
+      )
+    );
+  };
+
+  return (
+    <div className="menu-management">
+      <div className="page-heading">
+        <div>
+          <h2>Menu Management</h2>
+          <p>Add, edit and manage your restaurant food items.</p>
+        </div>
+        <button className="primary-button" onClick={openAddForm}>
+          + Add Food Item
+        </button>
+      </div>
+
+      <div className="menu-stats">
+        <div className="menu-stat-card">
+          <span>Total Items</span>
+          <h2>{items.length}</h2>
+        </div>
+        <div className="menu-stat-card">
+          <span>Available Items</span>
+          <h2>{items.filter((item) => item.available).length}</h2>
+        </div>
+        <div className="menu-stat-card">
+          <span>Unavailable Items</span>
+          <h2>{items.filter((item) => !item.available).length}</h2>
+        </div>
+      </div>
+
+      {showForm && (
+        <section className="panel menu-form-panel">
+          <div className="panel-heading">
+            <h3>{editingId !== null ? "Edit Food Item" : "Add New Food Item"}</h3>
+            <button
+              className="text-button"
+              type="button"
+              onClick={() => setShowForm(false)}
+            >
+              ✕ Close
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="menu-form">
+            <div className="form-field">
+              <label>Food Name</label>
+              <input
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="e.g. Paneer Tikka"
+                required
+              />
+            </div>
+
+            <div className="form-field">
+              <label>Category</label>
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+              >
+                {categories.map((category) => (
+                  <option key={category} value={category}>{category}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-field">
+              <label>Price (₹)</label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: e.target.value })}
+                placeholder="Enter price"
+                required
+              />
+            </div>
+
+            <div className="form-actions">
+              <button type="button" className="cancel-button" onClick={() => setShowForm(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary-button">
+                {editingId !== null ? "Update Item" : "Save Food Item"}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      <section className="panel menu-table-panel">
+        <div className="panel-heading">
+          <div>
+            <h3>All Food Items</h3>
+            <p>Manage your restaurant menu.</p>
+          </div>
+          <div className="menu-search">
+            <input
+              placeholder="Search food..."
+              value={searchItem}
+              onChange={(e) => setSearchItem(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>FOOD ITEM</th>
+                <th>CATEGORY</th>
+                <th>PRICE</th>
+                <th>AVAILABILITY</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredItems.map((item) => (
+                <tr key={item.id}>
+                  <td><strong>{item.name}</strong></td>
+                  <td>{item.category}</td>
+                  <td>₹{item.price.toLocaleString("en-IN")}</td>
+                  <td>
+                    <button
+                      className={`status ${item.available ? "completed" : "pending"} availability-button`}
+                      onClick={() => toggleAvailability(item.id)}
+                    >
+                      {item.available ? "Available" : "Unavailable"}
+                    </button>
+                  </td>
+                  <td>
+                    <div className="menu-actions">
+                      <button className="edit-button" onClick={() => openEditForm(item)}>Edit</button>
+                      <button className="delete-button" onClick={() => deleteItem(item.id)}>Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {filteredItems.length === 0 && (
+                <tr><td colSpan="5" className="empty-state">No food items found.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function POSBilling({ menuItems, setOrders, tables, setTables, settings }) {
+  const [cart, setCart] = useState([]);
+  const [selectedTable, setSelectedTable] = useState("");
+  const [search, setSearch] = useState("");
+  const [orderType, setOrderType] = useState("Dine-in");
+  const [paymentMethod, setPaymentMethod] = useState("Cash");
+  const [discount, setDiscount] = useState("0");
+
+  const symbol = currencySymbols[settings.currency] || "₹";
+  const gstRate = Number(settings.gstRate) || 0;
+
+  const availableItems = menuItems.filter(
+    (item) => item.available && item.name.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const addToCart = (item) => {
+    setCart((prev) => {
+      const existing = prev.find((p) => p.id === item.id);
+      if (existing) {
+        return prev.map((p) =>
+          p.id === item.id ? { ...p, quantity: p.quantity + 1 } : p
+        );
+      }
+      return [...prev, { ...item, quantity: 1 }];
+    });
+  };
+
+  const updateQuantity = (id, change) => {
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.id === id ? { ...item, quantity: item.quantity + change } : item
+        )
+        .filter((item) => item.quantity > 0)
+    );
+  };
+
+  const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const discountAmount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
+  const taxableAmount = subtotal - discountAmount;
+  const gst = taxableAmount * gstRate / 100;
+  const total = taxableAmount + gst;
+
+  const checkout = () => {
+    if (cart.length === 0) {
+      alert("Please add items to the cart.");
+      return;
+    }
+
+    if (orderType === "Dine-in" && !selectedTable) {
+      alert("Please select an available table.");
+      return;
+    }
+
+    const selectedTableData = tables.find(
+      (table) => table.id === Number(selectedTable)
+    );
+
+    const newOrder = {
+      id: `${settings.orderPrefix || "ORD"}-${Date.now().toString().slice(-6)}`,
+      items: [...cart],
+      orderType,
+      tableId: orderType === "Dine-in" ? Number(selectedTable) : null,
+      tableName: orderType === "Dine-in" ? selectedTableData?.name : null,
+      paymentMethod,
+      subtotal,
+      discount: discountAmount,
+      gst,
+      total,
+      status: "Pending",
+      createdAt: new Date().toLocaleTimeString(),
+      createdAtISO: new Date().toISOString(),
+    };
+
+    setOrders((previous) => [...previous, newOrder]);
+
+    if (orderType === "Dine-in") {
+      setTables((prev) =>
+        prev.map((table) =>
+          table.id === Number(selectedTable)
+            ? { ...table, status: "Occupied" }
+            : table
+        )
+      );
+    }
+
+    alert("Order successfully sent to kitchen!");
+    setCart([]);
+    setSelectedTable("");
+    setDiscount("0");
+  };
+
+  return (
+    <div className="pos-page">
+      <div className="pos-header">
+        <div>
+          <h2>POS Billing</h2>
+          <p>Create and manage customer orders</p>
+        </div>
+      </div>
+
+      <div className="pos-layout">
+        <div className="pos-menu">
+          <input
+            placeholder="Search food items..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+
+          <div className="pos-food-grid">
+            {availableItems.map((item) => (
+              <button className="pos-food-card" key={item.id} onClick={() => addToCart(item)}>
+                <h3>{item.name}</h3>
+                <p>{item.category}</p>
+                <strong>{symbol}{item.price}</strong>
+                <span>+ Add to order</span>
+              </button>
+            ))}
+            {availableItems.length === 0 && <p>No available menu items found.</p>}
+          </div>
+        </div>
+
+        <div className="pos-cart">
+          <h2>Current Order</h2>
+
+          <label>Order Type</label>
+          <select value={orderType} onChange={(e) => setOrderType(e.target.value)}>
+            <option>Dine-in</option>
+            <option>Takeaway</option>
+            <option>Delivery</option>
+          </select>
+
+          {orderType === "Dine-in" && (
+            <>
+              <label>Select Table</label>
+              <select value={selectedTable} onChange={(e) => setSelectedTable(e.target.value)}>
+                <option value="">Choose a table</option>
+                {tables.filter((table) => table.status === "Available").map((table) => (
+                  <option key={table.id} value={table.id}>
+                    {table.name} - {table.capacity} Seats
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
+          <div className="pos-cart-items">
+            {cart.length === 0 ? (
+              <p>No items added yet.</p>
+            ) : (
+              cart.map((item) => (
+                <div className="pos-cart-item" key={item.id}>
+                  <div>
+                    <strong>{item.name}</strong>
+                    <p>{symbol}{item.price} each</p>
+                  </div>
+                  <div className="pos-quantity">
+                    <button onClick={() => updateQuantity(item.id, -1)}>-</button>
+                    <span>{item.quantity}</span>
+                    <button onClick={() => updateQuantity(item.id, 1)}>+</button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="pos-bill">
+            <p>Subtotal <strong>{symbol}{subtotal.toFixed(2)}</strong></p>
+            <label>Discount ({symbol})</label>
+            <input
+              type="number"
+              min="0"
+              value={discount}
+              onChange={(e) => setDiscount(e.target.value)}
+            />
+            <p>GST ({gstRate}%) <strong>{symbol}{gst.toFixed(2)}</strong></p>
+            <h3>Total <span>{symbol}{total.toFixed(2)}</span></h3>
+          </div>
+
+          <label>Payment Method</label>
+          <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+            <option>Cash</option>
+            <option>UPI</option>
+            <option>Card</option>
+          </select>
+
+          <button className="pos-checkout" onClick={checkout}>Complete Order</button>
+          <p className="pos-note">Demo checkout only. No actual payment is processed.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function KitchenDisplay({ orders, setOrders }) {
+  const updateStatus = (orderId, newStatus) => {
+    setOrders((prev) =>
+      prev.map((order) => order.id === orderId ? { ...order, status: newStatus } : order)
+    );
+  };
+
+  const columns = [
+    { title: "Pending", status: "Pending" },
+    { title: "Preparing", status: "Preparing" },
+    { title: "Ready", status: "Ready" },
+  ];
+
+  return (
+    <div className="kitchen-page">
+      <div className="kitchen-header">
+        <h2>Kitchen Display System</h2>
+        <p>Manage incoming restaurant orders</p>
+      </div>
+
+      <div className="kitchen-columns">
+        {columns.map((column) => {
+          const columnOrders = orders.filter((order) => order.status === column.status);
+
+          return (
+            <div className="kitchen-column" key={column.status}>
+              <h3>{column.title} ({columnOrders.length})</h3>
+              {columnOrders.length === 0 && <p className="kitchen-empty">No orders</p>}
+
+              {columnOrders.map((order) => (
+                <div className="kitchen-order" key={order.id}>
+                  <h3>{order.id}</h3>
+                  <p>{order.orderType} · {order.createdAt}</p>
+                  {order.tableName && (
+                    <p className="kitchen-table-number"><strong>Table:</strong> {order.tableName}</p>
+                  )}
+                  <hr />
+                  {order.items.map((item) => (
+                    <div className="kitchen-item" key={item.id}>
+                      <strong>{item.quantity} ×</strong>
+                      <span>{item.name}</span>
+                    </div>
+                  ))}
+                  <hr />
+                  <strong>₹{order.total.toFixed(2)}</strong>
+
+                  {order.status === "Pending" && (
+                    <button onClick={() => updateStatus(order.id, "Preparing")}>Start Preparing</button>
+                  )}
+                  {order.status === "Preparing" && (
+                    <button onClick={() => updateStatus(order.id, "Ready")}>Mark as Ready</button>
+                  )}
+                  {order.status === "Ready" && <span className="kitchen-ready">Order Ready ✓</span>}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function TableManagement({ tables, setTables }) {
+  const [tableName, setTableName] = useState("");
+  const [capacity, setCapacity] = useState("4");
+
+  const addTable = () => {
+    if (!tableName.trim()) {
+      alert("Please enter a table name.");
+      return;
+    }
+
+    setTables((prev) => [
+      ...prev,
+      {
+        id: Date.now(),
+        name: tableName.trim(),
+        capacity: Number(capacity),
+        status: "Available",
+      },
+    ]);
+    setTableName("");
+    setCapacity("4");
+  };
+
+  const updateStatus = (id, status) => {
+    setTables((prev) =>
+      prev.map((table) => table.id === id ? { ...table, status } : table)
+    );
+  };
+
+  const deleteTable = (id) => {
+    if (window.confirm("Are you sure you want to delete this table?")) {
+      setTables((prev) => prev.filter((table) => table.id !== id));
+    }
+  };
+
+  const available = tables.filter((table) => table.status === "Available").length;
+  const occupied = tables.filter((table) => table.status === "Occupied").length;
+  const reserved = tables.filter((table) => table.status === "Reserved").length;
+
+  return (
+    <div className="table-page">
+      <div className="table-header">
+        <div>
+          <h2>Table Management</h2>
+          <p>Manage restaurant tables and seating status.</p>
+        </div>
+      </div>
+
+      <div className="table-stats">
+        <div className="table-stat-card"><span>Total Tables</span><h2>{tables.length}</h2></div>
+        <div className="table-stat-card"><span>Available</span><h2>{available}</h2></div>
+        <div className="table-stat-card"><span>Occupied</span><h2>{occupied}</h2></div>
+        <div className="table-stat-card"><span>Reserved</span><h2>{reserved}</h2></div>
+      </div>
+
+      <div className="table-add-section">
+        <h3>Add New Table</h3>
+        <div className="table-add-form">
+          <input
+            placeholder="Enter table name"
+            value={tableName}
+            onChange={(e) => setTableName(e.target.value)}
+          />
+          <select value={capacity} onChange={(e) => setCapacity(e.target.value)}>
+            <option value="2">2 Seats</option>
+            <option value="4">4 Seats</option>
+            <option value="6">6 Seats</option>
+            <option value="8">8 Seats</option>
+            <option value="10">10 Seats</option>
+          </select>
+          <button onClick={addTable}>+ Add Table</button>
+        </div>
+      </div>
+
+      <div className="table-list-section">
+        <h3>Restaurant Tables</h3>
+        <div className="table-list">
+          {tables.map((table) => (
+            <div className="table-row" key={table.id}>
+              <div className="table-info">
+                <strong>{table.name}</strong>
+                <span>{table.capacity} Seats</span>
+              </div>
+              <select
+                value={table.status}
+                onChange={(e) => updateStatus(table.id, e.target.value)}
+                className={`table-status ${table.status.toLowerCase()}`}
+              >
+                <option value="Available">Available</option>
+                <option value="Occupied">Occupied</option>
+                <option value="Reserved">Reserved</option>
+              </select>
+              {table.status === "Occupied" && (
+                <button className="table-release" onClick={() => updateStatus(table.id, "Available")}>
+                  Release
+                </button>
+              )}
+              <button className="table-delete" onClick={() => deleteTable(table.id)}>Delete</button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CustomerManagement({ customers, setCustomers }) {
+  const [search, setSearch] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [editingId, setEditingId] = useState(null);
+
+  const filteredCustomers = customers.filter((customer) =>
+    `${customer.name} ${customer.phone} ${customer.email}`.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const resetForm = () => {
+    setName("");
+    setPhone("");
+    setEmail("");
+    setEditingId(null);
+  };
+
+  const saveCustomer = () => {
+    if (!name.trim() || !phone.trim()) {
+      alert("Customer name and phone are required.");
+      return;
+    }
+    if (!/^\d{10}$/.test(phone.trim())) {
+      alert("Enter a valid 10-digit phone number.");
+      return;
+    }
+    if (customers.some((customer) => customer.phone === phone.trim() && customer.id !== editingId)) {
+      alert("This phone number already exists.");
+      return;
+    }
+
+    if (editingId !== null) {
+      setCustomers((prev) =>
+        prev.map((customer) =>
+          customer.id === editingId
+            ? { ...customer, name: name.trim(), phone: phone.trim(), email: email.trim() }
+            : customer
+        )
+      );
+    } else {
+      setCustomers((prev) => [
+        ...prev,
+        { id: Date.now(), name: name.trim(), phone: phone.trim(), email: email.trim() },
+      ]);
+    }
+    resetForm();
+  };
+
+  const editCustomer = (customer) => {
+    setEditingId(customer.id);
+    setName(customer.name);
+    setPhone(customer.phone);
+    setEmail(customer.email);
+  };
+
+  const deleteCustomer = (id) => {
+    if (window.confirm("Delete this customer?")) {
+      setCustomers((prev) => prev.filter((customer) => customer.id !== id));
+      if (editingId === id) resetForm();
+    }
+  };
+
+  return (
+    <div className="customer-page">
+      <div className="customer-header">
+        <div><h2>Customer Management</h2><p>Manage your restaurant customer database.</p></div>
+      </div>
+
+      <div className="customer-stats">
+        <div className="customer-stat-card"><span>Total Customers</span><h2>{customers.length}</h2></div>
+      </div>
+
+      <div className="customer-form-section">
+        <h3>{editingId !== null ? "Edit Customer" : "Add New Customer"}</h3>
+        <div className="customer-form">
+          <input placeholder="Customer name *" value={name} onChange={(e) => setName(e.target.value)} />
+          <input
+            placeholder="10-digit phone number *"
+            value={phone}
+            maxLength={10}
+            onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+          />
+          <input type="email" placeholder="Email address (optional)" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <button onClick={saveCustomer}>{editingId !== null ? "Update Customer" : "+ Add Customer"}</button>
+          {editingId !== null && <button className="customer-cancel" onClick={resetForm}>Cancel</button>}
+        </div>
+      </div>
+
+      <div className="customer-list-section">
+        <div className="customer-list-header">
+          <h3>Customer List</h3>
+          <input placeholder="Search name, phone or email..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <div className="customer-table-wrapper">
+          <table className="customer-table">
+            <thead><tr><th>Customer</th><th>Phone</th><th>Email</th><th>Actions</th></tr></thead>
+            <tbody>
+              {filteredCustomers.map((customer) => (
+                <tr key={customer.id}>
+                  <td>{customer.name}</td>
+                  <td>{customer.phone}</td>
+                  <td>{customer.email || "—"}</td>
+                  <td>
+                    <button className="customer-edit" onClick={() => editCustomer(customer)}>Edit</button>
+                    <button className="customer-delete" onClick={() => deleteCustomer(customer.id)}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+              {filteredCustomers.length === 0 && <tr><td colSpan="4">No customers found.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StaffManagement() {
+  const [staff, setStaff] = usePersistentState("restaurantStaff", [
+  {
+    id: 1,
+    name: "Amit Patel",
+    phone: "9876543210",
+    role: "Manager",
+    salary: 25000,
+    status: "Active",
+  },
+  {
+    id: 2,
+    name: "Rahul Shah",
+    phone: "9876543211",
+    role: "Chef",
+    salary: 18000,
+    status: "Active",
+  },
+  {
+    id: 3,
+    name: "Priya Mehta",
+    phone: "9876543212",
+    role: "Cashier",
+    salary: 15000,
+    status: "Active",
+  },
+]);
+
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [role, setRole] = useState("Waiter");
+  const [salary, setSalary] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [search, setSearch] = useState("");
+
+  const activeStaff = staff.filter((member) => member.status === "Active").length;
+
+  const resetForm = () => {
+    setName("");
+    setPhone("");
+    setRole("Waiter");
+    setSalary("");
+    setEditingId(null);
+  };
+
+  const saveStaff = () => {
+    if (!name.trim() || !phone.trim() || !salary) {
+      alert("Please fill all required fields.");
+      return;
+    }
+    if (!/^\d{10}$/.test(phone.trim())) {
+      alert("Enter a valid 10-digit phone number.");
+      return;
+    }
+    if (!Number.isFinite(Number(salary)) || Number(salary) <= 0) {
+      alert("Enter a valid salary.");
+      return;
+    }
+    if (staff.some((member) => member.phone === phone.trim() && member.id !== editingId)) {
+      alert("This phone number already exists.");
+      return;
+    }
+
+    const staffData = { name: name.trim(), phone: phone.trim(), role, salary: Number(salary) };
+
+    if (editingId !== null) {
+      setStaff((prev) => prev.map((member) => member.id === editingId ? { ...member, ...staffData } : member));
+    } else {
+      setStaff((prev) => [...prev, { id: Date.now(), ...staffData, status: "Active" }]);
+    }
+    resetForm();
+  };
+
+  const editStaff = (member) => {
+    setEditingId(member.id);
+    setName(member.name);
+    setPhone(member.phone);
+    setRole(member.role);
+    setSalary(String(member.salary));
+  };
+
+  const deleteStaff = (id) => {
+    if (window.confirm("Delete this staff member?")) {
+      setStaff((prev) => prev.filter((member) => member.id !== id));
+      if (editingId === id) resetForm();
+    }
+  };
+
+  const toggleStatus = (id) => {
+    setStaff((prev) =>
+      prev.map((member) =>
+        member.id === id
+          ? { ...member, status: member.status === "Active" ? "Inactive" : "Active" }
+          : member
+      )
+    );
+  };
+
+  const filteredStaff = staff.filter((member) =>
+    `${member.name} ${member.phone} ${member.role}`.toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div className="staff-page">
+      <div className="staff-header">
+        <h2>Staff Management</h2>
+        <p>Manage restaurant employees and their details.</p>
+      </div>
+
+      <div className="staff-stats">
+        <div className="staff-stat-card"><span>Total Staff</span><h2>{staff.length}</h2></div>
+        <div className="staff-stat-card"><span>Active Staff</span><h2>{activeStaff}</h2></div>
+        <div className="staff-stat-card"><span>Inactive Staff</span><h2>{staff.length - activeStaff}</h2></div>
+      </div>
+
+      <div className="staff-form-section">
+        <h3>{editingId !== null ? "Edit Staff" : "Add New Staff"}</h3>
+        <div className="staff-form">
+          <input placeholder="Staff name" value={name} onChange={(e) => setName(e.target.value)} />
+          <input
+            placeholder="10-digit phone number"
+            value={phone}
+            maxLength={10}
+            onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+          />
+          <select value={role} onChange={(e) => setRole(e.target.value)}>
+            <option>Manager</option><option>Cashier</option><option>Chef</option>
+            <option>Waiter</option><option>Delivery Staff</option><option>Cleaner</option>
+          </select>
+          <input type="number" min="1" placeholder="Monthly salary (₹)" value={salary} onChange={(e) => setSalary(e.target.value)} />
+          <button onClick={saveStaff}>{editingId !== null ? "Update Staff" : "+ Add Staff"}</button>
+          {editingId !== null && <button className="staff-cancel" onClick={resetForm}>Cancel</button>}
+        </div>
+      </div>
+
+      <div className="staff-list-section">
+        <div className="staff-list-header">
+          <h3>Employee List</h3>
+          <input placeholder="Search staff..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <div className="staff-table-wrapper">
+          <table className="staff-table">
+            <thead>
+              <tr><th>Name</th><th>Phone</th><th>Role</th><th>Salary / Month</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              {filteredStaff.map((member) => (
+                <tr key={member.id}>
+                  <td>{member.name}</td>
+                  <td>{member.phone}</td>
+                  <td>{member.role}</td>
+                  <td>₹{member.salary.toLocaleString("en-IN")}</td>
+                  <td>
+                    <button className={`staff-status ${member.status.toLowerCase()}`} onClick={() => toggleStatus(member.id)}>
+                      {member.status}
+                    </button>
+                  </td>
+                  <td>
+                    <button className="staff-edit" onClick={() => editStaff(member)}>Edit</button>
+                    <button className="staff-delete" onClick={() => deleteStaff(member.id)}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+              {filteredStaff.length === 0 && <tr><td colSpan="6">No staff members found.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+function Reports({ orders }) {
+  const totalOrders = orders.length;
+
+  const totalRevenue = orders.reduce(
+    (sum, order) => sum + Number(order.total || 0),
+    0
+  );
+
+  const averageOrderValue =
+    totalOrders > 0 ? totalRevenue / totalOrders : 0;
+
+  const formatMoney = (amount) =>
+    `₹${amount.toLocaleString("en-IN", {
+      maximumFractionDigits: 2,
+    })}`;
+
+  // SALES BY ORDER TYPE
+  const orderTypes = ["Dine-in", "Takeaway", "Delivery"];
+
+  const salesByType = orderTypes.map((type) => {
+    const matchingOrders = orders.filter(
+      (order) => order.orderType === type
+    );
+
+    return {
+      type,
+      count: matchingOrders.length,
+      revenue: matchingOrders.reduce(
+        (sum, order) => sum + Number(order.total || 0),
+        0
+      ),
+    };
+  });
+
+  // PAYMENT METHOD ANALYSIS
+  const paymentMethods = ["Cash", "UPI", "Card", "Unspecified"];
+
+  const paymentSummary = paymentMethods.map((method) => {
+    const matchingOrders = orders.filter((order) => {
+      const savedMethod = paymentMethods.includes(order.paymentMethod)
+        ? order.paymentMethod
+        : "Unspecified";
+
+      return savedMethod === method;
+    });
+
+    const revenue = matchingOrders.reduce(
+      (sum, order) => sum + Number(order.total || 0),
+      0
+    );
+
+    return {
+      method,
+      count: matchingOrders.length,
+      revenue,
+      percentage:
+        totalRevenue > 0 ? (revenue / totalRevenue) * 100 : 0,
+    };
+  });
+
+  // POPULAR MENU ITEMS
+  const popularItemsMap = {};
+
+  orders.forEach((order) => {
+    (order.items || []).forEach((item) => {
+      popularItemsMap[item.name] =
+        (popularItemsMap[item.name] || 0) +
+        Number(item.quantity || 1);
+    });
+  });
+
+  const popularItemsList = Object.entries(popularItemsMap)
+    .map(([name, quantity]) => ({ name, quantity }))
+    .sort((a, b) => b.quantity - a.quantity);
+
+  // ORDER STATUS SUMMARY
+  const orderStatuses = ["Pending", "Preparing", "Ready", "Completed", "Cancelled"];
+
+  const statusCounts = orderStatuses.map((status) => ({
+    status,
+    count: orders.filter((order) => order.status === status).length,
+  }));
+
+  return (
+    <div className="reports-page">
+      <div className="reports-header">
+        <h2>Reports & Analytics</h2>
+        <p>View your restaurant's order and sales performance.</p>
+      </div>
+
+      {/* MAIN STATISTICS */}
+      <div className="reports-stats">
+        <div className="report-stat-card">
+          <span>Total Revenue</span>
+          <h2>{formatMoney(totalRevenue)}</h2>
+        </div>
+
+        <div className="report-stat-card">
+          <span>Total Orders</span>
+          <h2>{totalOrders}</h2>
+        </div>
+
+        <div className="report-stat-card">
+          <span>Average Order Value</span>
+          <h2>{formatMoney(averageOrderValue)}</h2>
+        </div>
+      </div>
+
+      {/* PAYMENT METHOD ANALYSIS */}
+      <div className="report-section payment-report-section">
+        <h3>Payment Method Analysis</h3>
+        <p className="report-empty">
+          See how customers are paying for their orders.
+        </p>
+
+        <div className="payment-report-grid">
+          {paymentSummary.map((item) => (
+            <div className="payment-report-card" key={item.method}>
+              <span>{item.method}</span>
+              <h2>{formatMoney(item.revenue)}</h2>
+              <p>{item.count} orders</p>
+
+              <div className="payment-progress-track">
+                <div
+                  className="payment-progress-fill"
+                  style={{ width: `${item.percentage}%` }}
+                />
+              </div>
+
+              <small>{item.percentage.toFixed(1)}% of revenue</small>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* OTHER REPORTS */}
+      <div className="reports-grid">
+        <div className="report-section">
+          <h3>Sales by Order Type</h3>
+
+          {totalOrders === 0 ? (
+            <p className="report-empty">No orders yet.</p>
+          ) : (
+            salesByType.map((item) => (
+              <div className="report-type-row" key={item.type}>
+                <div>
+                  <strong>{item.type}</strong>
+                  <span>{item.count} orders</span>
+                </div>
+                <strong>{formatMoney(item.revenue)}</strong>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="report-section">
+          <h3>Order Status Summary</h3>
+
+          {totalOrders === 0 ? (
+            <p className="report-empty">No order data available.</p>
+          ) : (
+            statusCounts
+              .filter((item) => item.count > 0)
+              .map((item) => (
+                <div className="report-status-row" key={item.status}>
+                  <span>{item.status}</span>
+                  <strong>{item.count}</strong>
+                </div>
+              ))
+          )}
+        </div>
+
+        <div className="report-section report-popular-section">
+          <h3>Popular Menu Items</h3>
+
+          {popularItemsList.length === 0 ? (
+            <p className="report-empty">
+              Popular items will appear after orders are placed.
+            </p>
+          ) : (
+            popularItemsList.slice(0, 5).map((item, index) => (
+              <div className="popular-item-row" key={item.name}>
+                <div className="popular-item-name">
+                  <span className="popular-item-rank">
+                    {index + 1}
+                  </span>
+                  <strong>{item.name}</strong>
+                </div>
+                <span>{item.quantity} sold</span>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      <p className="reports-note">
+        Reports are calculated from your saved restaurant order history.
+        Payment totals are based on each order's recorded payment method.
+      </p>
+    </div>
+  );
+}
+
+
+
+function DailySalesClosing({ orders, settings }) {
+  const [expenses, setExpenses] = usePersistentState(
+    "restaurantExpenses",
+    []
+  );
+
+  const [dailyClosings, setDailyClosings] = usePersistentState(
+    "restaurantDailyClosings",
+    []
+  );
+
+  const [showExpenseForm, setShowExpenseForm] = useState(false);
+  const [expenseDescription, setExpenseDescription] = useState("");
+  const [expenseAmount, setExpenseAmount] = useState("");
+
+  const getDateKey = (date = new Date()) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+  };
+
+  const today = getDateKey();
+
+  const currency = currencySymbols[settings?.currency] || "₹";
+
+  const todaysOrders = orders.filter((order) => {
+    if (!order.createdAtISO) return false;
+
+    return getDateKey(new Date(order.createdAtISO)) === today;
+  });
+
+  const todaysExpenses = expenses.filter(
+    (expense) => expense.date === today
+  );
+
+  const totalSales = todaysOrders.reduce(
+    (sum, order) => sum + Number(order.total || 0),
+    0
+  );
+
+  const totalOrders = todaysOrders.length;
+
+  const totalExpenses = todaysExpenses.reduce(
+    (sum, expense) => sum + Number(expense.amount || 0),
+    0
+  );
+
+  const netSales = totalSales - totalExpenses;
+
+  const todaysClosing = dailyClosings.find(
+    (closing) => closing.date === today
+  );
+
+  const addExpense = () => {
+    const amount = Number(expenseAmount);
+
+    if (!expenseDescription.trim() || !amount || amount <= 0) {
+      alert("Please enter a valid description and amount.");
+      return;
+    }
+
+    const newExpense = {
+      id: Date.now(),
+      description: expenseDescription.trim(),
+      amount,
+      date: today,
+      createdAt: new Date().toISOString(),
+    };
+
+    setExpenses((previous) => [...previous, newExpense]);
+
+    setExpenseDescription("");
+    setExpenseAmount("");
+    setShowExpenseForm(false);
+  };
+
+  const deleteExpense = (id) => {
+    if (!window.confirm("Delete this expense?")) return;
+
+    setExpenses((previous) =>
+      previous.filter((expense) => expense.id !== id)
+    );
+  };
+
+  const saveDailyClosing = () => {
+    if (
+      todaysClosing &&
+      !window.confirm(
+        "Today's closing already exists. Do you want to update it?"
+      )
+    ) {
+      return;
+    }
+
+    const closingRecord = {
+      id: today,
+      date: today,
+      orderCount: totalOrders,
+      totalSales,
+      totalExpenses,
+      netSales,
+      closedAt: new Date().toISOString(),
+    };
+
+    setDailyClosings((previous) => {
+      const withoutToday = previous.filter(
+        (closing) => closing.date !== today
+      );
+
+      return [...withoutToday, closingRecord].sort((a, b) =>
+        b.date.localeCompare(a.date)
+      );
+    });
+
+    alert("Daily closing saved successfully!");
+  };
+
+  const formatDate = (date) =>
+    new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+
+  return (
+    <div className="daily-closing-page">
+      <div className="daily-closing-header">
+        <div>
+          <h2>Daily Sales Closing</h2>
+          <p>Today's sales, expenses and closing summary</p>
+        </div>
+        <span>{formatDate(today)}</span>
+      </div>
+
+      <div className="closing-summary-grid">
+        <div className="closing-card">
+          <h4>Today's Sales</h4>
+          <h2>{currency}{totalSales.toFixed(2)}</h2>
+        </div>
+
+        <div className="closing-card">
+          <h4>Total Orders</h4>
+          <h2>{totalOrders}</h2>
+        </div>
+
+        <div className="closing-card">
+          <h4>Today's Expenses</h4>
+          <h2>{currency}{totalExpenses.toFixed(2)}</h2>
+        </div>
+
+        <div className="closing-card">
+          <h4>Net After Expenses</h4>
+          <h2>{currency}{netSales.toFixed(2)}</h2>
+        </div>
+      </div>
+
+      <div className="closing-panel">
+        <div className="closing-panel-header">
+          <h3>Expense Management</h3>
+
+          <button
+            className="primary-button"
+            onClick={() => setShowExpenseForm(!showExpenseForm)}
+          >
+            {showExpenseForm ? "Cancel" : "+ Add Expense"}
+          </button>
+        </div>
+
+        {showExpenseForm && (
+          <div className="closing-expense-form">
+            <input
+              type="text"
+              placeholder="Expense description"
+              value={expenseDescription}
+              onChange={(e) => setExpenseDescription(e.target.value)}
+            />
+
+            <input
+              type="number"
+              placeholder="Amount"
+              min="0"
+              value={expenseAmount}
+              onChange={(e) => setExpenseAmount(e.target.value)}
+            />
+
+            <button className="primary-button" onClick={addExpense}>
+              Save Expense
+            </button>
+          </div>
+        )}
+
+        <h3>Today's Expenses</h3>
+
+        {todaysExpenses.length === 0 ? (
+          <p className="closing-empty">No expenses added today.</p>
+        ) : (
+          todaysExpenses.map((expense) => (
+            <div className="closing-payment-row" key={expense.id}>
+              <span>{expense.description}</span>
+              <strong>
+                {currency}{Number(expense.amount).toFixed(2)}
+              </strong>
+              <button
+                className="delete-button"
+                onClick={() => deleteExpense(expense.id)}
+              >
+                Delete
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="closing-panel">
+        <div className="closing-panel-header">
+          <div>
+            <h3>Save Today's Closing</h3>
+            <p>
+              Save a snapshot of today's sales and expenses.
+            </p>
+          </div>
+
+          <button
+            className="primary-button"
+            onClick={saveDailyClosing}
+          >
+            {todaysClosing ? "Update Closing" : "Close Day & Save"}
+          </button>
+        </div>
+
+        {todaysClosing && (
+          <p className="closing-empty">
+            Today's closing is saved. You can update it if needed.
+          </p>
+        )}
+      </div>
+
+      <div className="closing-panel">
+        <h3>Daily Closing History</h3>
+
+        {dailyClosings.length === 0 ? (
+          <p className="closing-empty">
+            No closing records yet. Save today's closing to begin.
+          </p>
+        ) : (
+          <div className="closing-history-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Orders</th>
+                  <th>Sales</th>
+                  <th>Expenses</th>
+                  <th>Net After Expenses</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {dailyClosings.map((closing) => (
+                  <tr key={closing.id}>
+                    <td>{formatDate(closing.date)}</td>
+                    <td>{closing.orderCount}</td>
+                    <td>
+                      {currency}{Number(closing.totalSales).toFixed(2)}
+                    </td>
+                    <td>
+                      {currency}{Number(closing.totalExpenses).toFixed(2)}
+                    </td>
+                    <td>
+                      <strong>
+                        {currency}{Number(closing.netSales).toFixed(2)}
+                      </strong>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+function SettingsManagement({ settings, setSettings }) {
+  const [saved, setSaved] = useState(false);
+  const [backupMessage, setBackupMessage] = useState("");
+
+  const [backupHistory, setBackupHistory] = useState(() => {
+    try {
+      const history = JSON.parse(
+        localStorage.getItem("restaurantBackupHistory") || "[]"
+      );
+
+      return Array.isArray(history) ? history : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const lastBackup = backupHistory[0];
+
+  const needsBackup =
+    !lastBackup ||
+    Date.now() - new Date(lastBackup.date).getTime() >
+      7 * 24 * 60 * 60 * 1000;
+
+  const updateSetting = (field, value) => {
+    setSettings((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+
+    setSaved(false);
+  };
+
+  const saveSettings = () => {
+    if (!settings.restaurantName.trim()) {
+      alert("Restaurant name is required.");
+      return;
+    }
+
+    if (
+      settings.gstRate === "" ||
+      Number(settings.gstRate) < 0 ||
+      Number(settings.gstRate) > 100
+    ) {
+      alert("Enter a valid GST percentage between 0 and 100.");
+      return;
+    }
+
+    localStorage.setItem(
+      "restaurantSettings",
+      JSON.stringify(settings)
+    );
+
+    setSaved(true);
+    alert("Restaurant settings saved successfully!");
+  };
+
+  // EXPORT BACKUP
+  const exportBackup = () => {
+    try {
+      const keys = [
+        "restaurantMenu",
+        "restaurantOrders",
+        "restaurantCustomers",
+        "restaurantTables",
+        "restaurantStaff",
+        "restaurantSettings",
+        "restaurantExpenses",
+        "restaurantDailyClosings",
+      ];
+
+      const data = {};
+
+      keys.forEach((key) => {
+        const value = localStorage.getItem(key);
+
+        if (value !== null) {
+          data[key] = JSON.parse(value);
+        } else if (
+          key === "restaurantExpenses" ||
+          key === "restaurantDailyClosings"
+        ) {
+          data[key] = [];
+        }
+      });
+
+      const backup = {
+        app: "Restaurant POS",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        data,
+      };
+
+      const blob = new Blob(
+        [JSON.stringify(backup, null, 2)],
+        { type: "application/json" }
+      );
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = `restaurant-backup-${new Date()
+        .toISOString()
+        .slice(0, 10)}.json`;
+
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      const newEntry = {
+        id: Date.now(),
+        date: new Date().toISOString(),
+        fileName: link.download,
+      };
+
+      const updatedHistory = [
+        newEntry,
+        ...backupHistory,
+      ].slice(0, 5);
+
+      localStorage.setItem(
+        "restaurantBackupHistory",
+        JSON.stringify(updatedHistory)
+      );
+
+      setBackupHistory(updatedHistory);
+      setBackupMessage("Complete restaurant backup downloaded successfully!");
+    } catch (error) {
+      alert("Backup export failed: " + error.message);
+    }
+  };
+
+  // IMPORT BACKUP
+  const importBackup = async (event) => {
+    const file = event.target.files[0];
+
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const backup = JSON.parse(text);
+
+      const requiredKeys = [
+        "restaurantMenu",
+        "restaurantOrders",
+        "restaurantCustomers",
+        "restaurantTables",
+        "restaurantStaff",
+        "restaurantSettings",
+      ];
+
+      const optionalArrayKeys = [
+        "restaurantExpenses",
+        "restaurantDailyClosings",
+      ];
+
+      if (
+        backup.app !== "Restaurant POS" ||
+        backup.version !== 1 ||
+        !backup.data ||
+        typeof backup.data !== "object" ||
+        Array.isArray(backup.data)
+      ) {
+        throw new Error("Invalid backup file.");
+      }
+
+      const arrayKeys = [
+        "restaurantMenu",
+        "restaurantOrders",
+        "restaurantCustomers",
+        "restaurantTables",
+        "restaurantStaff",
+      ];
+
+      arrayKeys.forEach((key) => {
+        if (!Array.isArray(backup.data[key])) {
+          throw new Error(`Invalid or missing ${key} data.`);
+        }
+      });
+
+      optionalArrayKeys.forEach((key) => {
+        if (
+          backup.data[key] !== undefined &&
+          !Array.isArray(backup.data[key])
+        ) {
+          throw new Error(`Invalid ${key} data.`);
+        }
+      });
+
+      if (
+        !backup.data.restaurantSettings ||
+        typeof backup.data.restaurantSettings !== "object" ||
+        Array.isArray(backup.data.restaurantSettings)
+      ) {
+        throw new Error("Invalid restaurant settings.");
+      }
+
+      const confirmed = window.confirm(
+        "Restoring this backup will replace your current restaurant data. Continue?"
+      );
+
+      if (!confirmed) return;
+
+      requiredKeys.forEach((key) => {
+        localStorage.setItem(
+          key,
+          JSON.stringify(backup.data[key])
+        );
+      });
+
+      optionalArrayKeys.forEach((key) => {
+        localStorage.setItem(
+          key,
+          JSON.stringify(backup.data[key] || [])
+        );
+      });
+
+      alert("Backup restored successfully! The app will now reload.");
+      window.location.reload();
+    } catch (error) {
+      alert("Backup restore failed: " + error.message);
+    } finally {
+      event.target.value = "";
+    }
+  };
+
+  // RESET DATA
+  const resetData = () => {
+    const confirmed = window.confirm(
+      "WARNING: This will permanently clear all saved restaurant data, including expenses and daily closing history. Have you downloaded a backup?"
+    );
+
+    if (!confirmed) return;
+
+    const keys = [
+      "restaurantMenu",
+      "restaurantOrders",
+      "restaurantCustomers",
+      "restaurantTables",
+      "restaurantStaff",
+      "restaurantSettings",
+      "restaurantExpenses",
+      "restaurantDailyClosings",
+    ];
+
+    keys.forEach((key) => localStorage.removeItem(key));
+
+    alert("Restaurant data has been reset. The app will now reload.");
+    window.location.reload();
+  };
+
+  return (
+    <div className="settings-page">
+
+      {/* RESTAURANT SETTINGS */}
+      <div className="page-heading">
+        <div>
+          <h2>Restaurant Settings</h2>
+          <p>Manage your restaurant information and billing preferences.</p>
+        </div>
+      </div>
+
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h3>Restaurant Information</h3>
+            <p>Update your restaurant details.</p>
+          </div>
+        </div>
+
+        <div className="menu-form">
+
+          <div className="form-field">
+            <label>Restaurant Name</label>
+            <input
+              value={settings.restaurantName || ""}
+              onChange={(e) => updateSetting("restaurantName", e.target.value)}
+              placeholder="Enter restaurant name"
+            />
+          </div>
+
+          <div className="form-field">
+            <label>Phone Number</label>
+            <input
+              value={settings.phone || ""}
+              onChange={(e) => updateSetting("phone", e.target.value)}
+              placeholder="Enter phone number"
+            />
+          </div>
+
+          <div className="form-field">
+            <label>Email Address</label>
+            <input
+              type="email"
+              value={settings.email || ""}
+              onChange={(e) => updateSetting("email", e.target.value)}
+              placeholder="Enter email"
+            />
+          </div>
+
+          <div className="form-field">
+            <label>GST Number</label>
+            <input
+              value={settings.gstNumber || ""}
+              onChange={(e) => updateSetting("gstNumber", e.target.value)}
+              placeholder="Enter GST number"
+            />
+          </div>
+
+          <div className="form-field">
+            <label>Restaurant Address</label>
+            <input
+              value={settings.address || ""}
+              onChange={(e) => updateSetting("address", e.target.value)}
+              placeholder="Enter restaurant address"
+            />
+          </div>
+
+        </div>
+      </section>
+
+      {/* BILLING SETTINGS */}
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h3>Billing Preferences</h3>
+            <p>Configure currency, GST and receipt details.</p>
+          </div>
+        </div>
+
+        <div className="menu-form">
+
+          <div className="form-field">
+            <label>Currency</label>
+            <select
+              value={settings.currency || "INR"}
+              onChange={(e) => updateSetting("currency", e.target.value)}
+            >
+              <option value="INR">Indian Rupee (₹)</option>
+              <option value="USD">US Dollar ($)</option>
+              <option value="EUR">Euro (€)</option>
+              <option value="GBP">British Pound (£)</option>
+            </select>
+          </div>
+
+          <div className="form-field">
+            <label>GST Rate (%)</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={settings.gstRate ?? "5"}
+              onChange={(e) => updateSetting("gstRate", e.target.value)}
+            />
+          </div>
+
+          <div className="form-field">
+            <label>Order ID Prefix</label>
+            <input
+              value={settings.orderPrefix || ""}
+              onChange={(e) => updateSetting("orderPrefix", e.target.value)}
+              placeholder="ORD"
+            />
+          </div>
+
+          <div className="form-field">
+            <label>Receipt Footer Message</label>
+            <input
+              value={settings.receiptFooter || ""}
+              onChange={(e) => updateSetting("receiptFooter", e.target.value)}
+              placeholder="Thank you! Visit Again."
+            />
+          </div>
+
+        </div>
+
+        <div className="form-actions">
+          <button className="primary-button" onClick={saveSettings}>
+            Save Settings
+          </button>
+
+          {saved && (
+            <span className="closing-empty">Settings saved successfully ✓</span>
+          )}
+        </div>
+      </section>
+
+      {/* BACKUP AND RESTORE */}
+      <div className="backup-section">
+
+        <div className="backup-heading">
+          <div className="backup-heading-icon">🛡️</div>
+          <div>
+            <h3>Backup & Restore</h3>
+            <p>Keep your restaurant data safe and secure.</p>
+          </div>
+        </div>
+
+        <div className="backup-grid">
+
+          <div className="backup-card">
+            <div className="backup-icon download-icon">📥</div>
+            <h4>Export Backup</h4>
+            <p>Download all your restaurant data as a backup file.</p>
+            <button className="backup-btn" onClick={exportBackup}>
+              ↓ Download Backup
+            </button>
+          </div>
+
+          <div className="backup-card">
+            <div className="backup-icon restore-icon">📤</div>
+            <h4>Import Backup</h4>
+            <p>Restore your restaurant data from a previous backup.</p>
+
+            <label className="backup-btn restore-btn">
+              ↑ Choose Backup File
+              <input
+                type="file"
+                accept=".json,application/json"
+                hidden
+                onChange={importBackup}
+              />
+            </label>
+          </div>
+
+        </div>
+
+        {backupMessage && (
+          <p className="backup-success">✓ {backupMessage}</p>
+        )}
+
+        {needsBackup && (
+          <div className="backup-reminder">
+            <span className="reminder-icon">🔔</span>
+            <div>
+              <h4>Backup Reminder</h4>
+              <p>
+                {lastBackup
+                  ? "It has been 7 days or more since your last recorded backup. Download a fresh backup."
+                  : "You haven't recorded a backup yet. Download your first backup to protect your data."}
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="backup-history">
+          <div className="history-heading">
+            <h3>Backup History</h3>
+            <span>{backupHistory.length} / 5</span>
+          </div>
+
+          {backupHistory.length === 0 ? (
+            <p className="empty-history">
+              No backup history yet. Your downloaded backups will appear here.
+            </p>
+          ) : (
+            <div className="history-list">
+              {backupHistory.map((item) => (
+                <div className="history-item" key={item.id}>
+                  <div className="history-file-icon">📄</div>
+                  <div className="history-details">
+                    <strong>{item.fileName}</strong>
+                    <span>{new Date(item.date).toLocaleString()}</span>
+                  </div>
+                  <span className="history-status">Recorded</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* DANGER ZONE */}
+        <div className="danger-zone">
+          <div className="danger-heading">
+            <span>⚠️</span>
+            <div>
+              <h3>Danger Zone</h3>
+              <p>Be careful! These actions can permanently delete your data.</p>
+            </div>
+          </div>
+
+          <div className="danger-content">
+            <div>
+              <h4>Reset Restaurant Data</h4>
+              <p>Remove all saved menu, orders, customers, tables, staff, expenses and settings.</p>
+            </div>
+
+            <button className="reset-btn" onClick={resetData}>
+              🗑 Reset All Data
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}
+
+
+
+
+function Dashboard() {
+  const [menuItems, setMenuItems] = usePersistentState(
+    "restaurantMenu",
+    initialMenuItems
+  );
+
+  const [orders, setOrders] = usePersistentState(
+    "restaurantOrders",
+    []
+  );
+
+  const [customers, setCustomers] = usePersistentState(
+    "restaurantCustomers",
+    [
+      {
+        id: 1,
+        name: "Rahul Sharma",
+        phone: "9876543210",
+        email: "rahul@gmail.com",
+      },
+      {
+        id: 2,
+        name: "Priya Patel",
+        phone: "9876543211",
+        email: "priya@gmail.com",
+      },
+    ]
+  );
+
+  const [tables, setTables] = usePersistentState(
+    "restaurantTables",
+    [
+      { id: 1, name: "Table 01", capacity: 2, status: "Available" },
+      { id: 2, name: "Table 02", capacity: 4, status: "Available" },
+      { id: 3, name: "Table 03", capacity: 4, status: "Available" },
+      { id: 4, name: "Table 04", capacity: 6, status: "Available" },
+      { id: 5, name: "Table 05", capacity: 2, status: "Available" },
+      { id: 6, name: "Table 06", capacity: 8, status: "Available" },
+    ]
+  );
+
+  const [settings, setSettings] = useState(() => {
+    try {
+      const savedSettings = localStorage.getItem("restaurantSettings");
+
+      return savedSettings
+        ? { ...defaultSettings, ...JSON.parse(savedSettings) }
+        : defaultSettings;
+    } catch (error) {
+      return defaultSettings;
+    }
+  });
+
+  const [activePage, setActivePage] = useState("Dashboard");
+  const [search, setSearch] = useState("");
+  const [notice, setNotice] = useState("");
+
+  // DATE HELPERS
+  const getDateKey = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+  };
+
+  const today = new Date();
+  const todayKey = getDateKey(today);
+
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  const yesterdayKey = getDateKey(yesterday);
+
+  const currencySymbol = currencySymbols[settings.currency] || "₹";
+
+  const formatMoney = (amount) =>
+    `${currencySymbol}${Number(amount || 0).toLocaleString("en-IN", {
+      maximumFractionDigits: 2,
+    })}`;
+
+  // GET ORDER DATE
+  const getOrderDate = (order) => {
+    if (!order.createdAtISO) return null;
+
+    const date = new Date(order.createdAtISO);
+
+    return Number.isNaN(date.getTime()) ? null : date;
+  };
+
+  // TODAY AND YESTERDAY ORDERS
+  const todayOrders = orders.filter((order) => {
+    const date = getOrderDate(order);
+    return date && getDateKey(date) === todayKey;
+  });
+
+  const yesterdayOrders = orders.filter((order) => {
+    const date = getOrderDate(order);
+    return date && getDateKey(date) === yesterdayKey;
+  });
+
+  const getRevenue = (orderList) =>
+    orderList.reduce(
+      (sum, order) => sum + Number(order.total || 0),
+      0
+    );
+
+  const todayRevenue = getRevenue(todayOrders);
+  const yesterdayRevenue = getRevenue(yesterdayOrders);
+
+  const totalOrdersToday = todayOrders.length;
+
+  const averageOrder =
+    totalOrdersToday > 0
+      ? todayRevenue / totalOrdersToday
+      : 0;
+
+  const revenueDifference = todayRevenue - yesterdayRevenue;
+
+  const revenueChange =
+    yesterdayRevenue > 0
+      ? (revenueDifference / yesterdayRevenue) * 100
+      : null;
+
+  // ACTIVE TABLES
+  const occupiedTables = tables.filter(
+    (table) => table.status === "Occupied"
+  ).length;
+
+  // TODAY'S ORDER STATUS
+  const completedOrders = todayOrders.filter(
+    (order) => order.status === "Completed"
+  ).length;
+
+  const preparingOrders = todayOrders.filter(
+    (order) => order.status === "Preparing"
+  ).length;
+
+  const pendingOrders = todayOrders.filter(
+    (order) => order.status === "Pending"
+  ).length;
+
+  const otherOrders =
+    totalOrdersToday -
+    completedOrders -
+    preparingOrders -
+    pendingOrders;
+
+  // LAST 7 DAYS SALES
+  const weeklySales = [];
+
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date(today);
+    date.setDate(today.getDate() - i);
+
+    const dateKey = getDateKey(date);
+
+    const revenue = getRevenue(
+      orders.filter((order) => {
+        const orderDate = getOrderDate(order);
+        return orderDate && getDateKey(orderDate) === dateKey;
+      })
+    );
+
+    weeklySales.push({
+      day: date.toLocaleDateString("en-IN", {
+        weekday: "short",
+      }),
+      revenue,
+    });
+  }
+
+  const maxWeeklyRevenue = Math.max(
+    ...weeklySales.map((item) => item.revenue),
+    1
+  );
+
+  // TODAY'S PAYMENT METHODS
+  const paymentMethods = ["Cash", "UPI", "Card"];
+
+  const paymentSummary = paymentMethods.map((method) => {
+    const matchingOrders = todayOrders.filter(
+      (order) => order.paymentMethod === method
+    );
+
+    return {
+      method,
+      count: matchingOrders.length,
+      revenue: getRevenue(matchingOrders),
+    };
+  });
+
+  // BEST-SELLING ITEMS
+  const popularItemsMap = {};
+
+  orders.forEach((order) => {
+    (order.items || []).forEach((item) => {
+      if (!popularItemsMap[item.name]) {
+        popularItemsMap[item.name] = {
+          name: item.name,
+          quantity: 0,
+          category: item.category || "Menu Item",
+        };
+      }
+
+      popularItemsMap[item.name].quantity += Number(
+        item.quantity || 1
+      );
+    });
+  });
+
+  const popularItems = Object.values(popularItemsMap)
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 4);
+
+  // RECENT ORDERS
+  const filteredOrders = [...orders]
+    .filter((order) =>
+      `${order.id} ${order.orderType} ${order.tableName || ""}`
+        .toLowerCase()
+        .includes(search.toLowerCase())
+    )
+    .sort((a, b) => {
+      const dateA = getOrderDate(a);
+      const dateB = getOrderDate(b);
+
+      if (dateA && dateB) {
+        return dateB.getTime() - dateA.getTime();
+      }
+
+      return orders.indexOf(b) - orders.indexOf(a);
+    })
+    .slice(0, 8);
+
+  const stats = [
+    {
+      title: "Today's Revenue",
+      value: formatMoney(todayRevenue),
+      change:
+        revenueChange === null
+          ? "No previous day data"
+          : `${revenueChange >= 0 ? "+" : ""}${revenueChange.toFixed(1)}% vs yesterday`,
+      icon: "₹",
+      color: "blue",
+    },
+    {
+      title: "Today's Orders",
+      value: totalOrdersToday,
+      change: "Orders placed today",
+      icon: "▣",
+      color: "purple",
+    },
+    {
+      title: "Active Tables",
+      value: `${occupiedTables} / ${tables.length}`,
+      change: "Currently occupied",
+      icon: "▤",
+      color: "orange",
+    },
+    {
+      title: "Average Order",
+      value: formatMoney(averageOrder),
+      change: "Today's average",
+      icon: "↗",
+      color: "green",
+    },
+  ];
+
+  return (
+    <div className="app-layout">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-logo">R</div>
+          <div>
+            <h2>Restaurant POS</h2>
+            <span>Management System</span>
+          </div>
+        </div>
+
+        <div className="restaurant-switch">
+          <span className="restaurant-icon">🍽️</span>
+          <div>
+            <strong>{settings.restaurantName}</strong>
+            <small>Demo Account</small>
+          </div>
+          <span className="switch-arrow">⌄</span>
+        </div>
+
+        <p className="nav-heading">MAIN MENU</p>
+
+        <nav className="navigation">
+          {navigation.map((item) => (
+            <button
+              key={item.name}
+              className={`nav-item ${
+                activePage === item.name ? "active" : ""
+              }`}
+              onClick={() => {
+                setActivePage(item.name);
+                setNotice("");
+              }}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              {item.name}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <button
+            className={`nav-item ${
+              activePage === "Settings" ? "active" : ""
+            }`}
+            onClick={() => {
+              setActivePage("Settings");
+              setNotice("");
+            }}
+          >
+            <span className="nav-icon">⚙</span>
+            Settings
+          </button>
+
+          <div className="user-profile">
+            <div className="avatar">AD</div>
+            <div>
+              <strong>Admin User</strong>
+              <small>Restaurant Admin</small>
+            </div>
+            <span>•••</span>
+          </div>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="topbar">
+          <div>
+            <h1>{activePage}</h1>
+            <p>Welcome back! Here's what's happening today.</p>
+          </div>
+
+          <div className="topbar-actions">
+            <div className="search-box">
+              <span>⌕</span>
+              <input
+                placeholder="Search orders..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <button
+              className="notification-button"
+              title="Notifications"
+            >
+              ♧
+            </button>
+
+            <div className="top-avatar">AD</div>
+          </div>
+        </header>
+
+        {notice && <div className="notice">{notice}</div>}
+
+        {activePage === "Dashboard" ? (
+          <>
+            <div className="page-heading">
+              <div>
+                <h2>Dashboard Overview</h2>
+                <p>Your restaurant's real-time performance.</p>
+              </div>
+
+              <button
+                className="primary-button"
+                onClick={() => {
+                  setActivePage("POS / Orders");
+                  setNotice("");
+                }}
+              >
+                + New Order
+              </button>
+            </div>
+
+            {/* MAIN STATISTICS */}
+            <section className="stats-grid">
+              {stats.map((stat) => (
+                <div className="stat-card" key={stat.title}>
+                  <div className={`stat-icon ${stat.color}`}>
+                    {stat.icon}
+                  </div>
+                  <p>{stat.title}</p>
+                  <h2>{stat.value}</h2>
+                  <span className="stat-change">
+                    {stat.change}
+                  </span>
+                </div>
+              ))}
+            </section>
+
+            {/* SALES CHART AND ORDER SUMMARY */}
+            <section className="content-grid">
+              <div className="panel sales-panel">
+                <div className="panel-heading">
+                  <div>
+                    <h3>Sales Overview</h3>
+                    <p>Revenue over the last 7 days</p>
+                  </div>
+                  <span className="period-label">Last 7 Days</span>
+                </div>
+
+                <div className="chart-summary">
+                  <h2>{formatMoney(todayRevenue)}</h2>
+                  <span>
+                    {revenueChange === null
+                      ? "Yesterday's sales unavailable"
+                      : `${revenueChange >= 0 ? "↑" : "↓"} ${Math.abs(revenueChange).toFixed(1)}% vs yesterday`}
+                  </span>
+                </div>
+
+                <div className="bar-chart">
+                  {weeklySales.map((item) => (
+                    <div className="bar-column" key={item.day}>
+                      <div className="bar-track">
+                        <div
+                          className="bar"
+                          style={{
+                            height: `${Math.max(
+                              (item.revenue / maxWeeklyRevenue) * 100,
+                              item.revenue > 0 ? 4 : 0
+                            )}%`,
+                          }}
+                          title={`${item.day}: ${formatMoney(item.revenue)}`}
+                        />
+                      </div>
+                      <span>{item.day}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="panel order-summary">
+                <div className="panel-heading">
+                  <div>
+                    <h3>Today's Orders</h3>
+                    <p>Current order status</p>
+                  </div>
+                </div>
+
+                <div className="order-circle">
+                  <div>
+                    <strong>{totalOrdersToday}</strong>
+                    <small>Total Orders</small>
+                  </div>
+                </div>
+
+                <div className="order-legend">
+                  <div>
+                    <span className="dot completed-dot" />
+                    Completed
+                    <strong>{completedOrders}</strong>
+                  </div>
+
+                  <div>
+                    <span className="dot preparing-dot" />
+                    Preparing
+                    <strong>{preparingOrders}</strong>
+                  </div>
+
+                  <div>
+                    <span className="dot pending-dot" />
+                    Pending
+                    <strong>{pendingOrders}</strong>
+                  </div>
+
+                  {otherOrders > 0 && (
+                    <div>
+                      <span className="dot" />
+                      Other
+                      <strong>{otherOrders}</strong>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* PAYMENT SUMMARY */}
+            <section className="panel dashboard-payment-panel">
+              <div className="panel-heading">
+                <div>
+                  <h3>Today's Payment Summary</h3>
+                  <p>Revenue by payment method</p>
+                </div>
+                <button
+                  className="text-button"
+                  onClick={() => setActivePage("Reports")}
+                >
+                  Full Reports →
+                </button>
+              </div>
+
+              <div className="dashboard-payment-grid">
+                {paymentSummary.map((item) => (
+                  <div
+                    className="dashboard-payment-card"
+                    key={item.method}
+                  >
+                    <span>{item.method}</span>
+                    <h3>{formatMoney(item.revenue)}</h3>
+                    <p>{item.count} orders</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* RECENT ORDERS */}
+            <section className="panel table-panel">
+              <div className="panel-heading">
+                <div>
+                  <h3>Recent Orders</h3>
+                  <p>Latest restaurant transactions</p>
+                </div>
+
+                <button
+                  className="text-button"
+                  onClick={() => setActivePage("POS / Orders")}
+                >
+                  View All →
+                </button>
+              </div>
+
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ORDER ID</th>
+                      <th>ORDER TYPE</th>
+                      <th>TABLE</th>
+                      <th>PAYMENT</th>
+                      <th>AMOUNT</th>
+                      <th>STATUS</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredOrders.map((order) => (
+                      <tr key={order.id}>
+                        <td className="order-id">{order.id}</td>
+                        <td>{order.orderType}</td>
+                        <td>{order.tableName || "—"}</td>
+                        <td>{order.paymentMethod || "Unspecified"}</td>
+                        <td>{formatMoney(order.total)}</td>
+                        <td>
+                          <span
+                            className={`status ${
+                              (order.status || "Pending").toLowerCase()
+                            }`}
+                          >
+                            {order.status || "Pending"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {filteredOrders.length === 0 && (
+                      <tr>
+                        <td colSpan="6" className="empty-state">
+                          No matching orders found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* POPULAR MENU ITEMS */}
+            <section className="panel popular-panel">
+              <div className="panel-heading">
+                <div>
+                  <h3>Best-Selling Menu Items</h3>
+                  <p>Top-selling items from saved order history</p>
+                </div>
+
+                <button
+                  className="text-button"
+                  onClick={() => setActivePage("Menu")}
+                >
+                  View Menu →
+                </button>
+              </div>
+
+              <div className="popular-grid">
+                {popularItems.length === 0 ? (
+                  <p className="empty-state">
+                    Your best-selling items will appear here after orders.
+                  </p>
+                ) : (
+                  popularItems.map((item, index) => (
+                    <div className="food-card" key={item.name}>
+                      <div className="food-emoji">
+                        {["🥇", "🥈", "🥉", "🍽️"][index]}
+                      </div>
+
+                      <div>
+                        <h4>{item.name}</h4>
+                        <p>{item.category}</p>
+                        <span>{item.quantity} sold</span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          </>
+        ) : activePage === "POS / Orders" ? (
+          <POSBilling
+            menuItems={menuItems}
+            setOrders={setOrders}
+            tables={tables}
+            setTables={setTables}
+            settings={settings}
+          />
+        ) : activePage === "Menu" ? (
+          <MenuManagement
+            items={menuItems}
+            setItems={setMenuItems}
+          />
+        ) : activePage === "Tables" ? (
+          <TableManagement
+            tables={tables}
+            setTables={setTables}
+          />
+        ) : activePage === "Kitchen" ? (
+          <KitchenDisplay
+            orders={orders}
+            setOrders={setOrders}
+          />
+        ) : activePage === "Customers" ? (
+          <CustomerManagement
+            customers={customers}
+            setCustomers={setCustomers}
+          />
+        ) : activePage === "Staff" ? (
+          <StaffManagement />
+        ) : activePage === "Daily Closing" ? (
+          <DailySalesClosing
+            orders={orders}
+            settings={settings}
+          />
+        ) : activePage === "Reports" ? (
+          <Reports orders={orders} />
+        ) : activePage === "Settings" ? (
+          <SettingsManagement
+            settings={settings}
+            setSettings={setSettings}
+          />
+        ) : (
+          <section className="panel coming-soon">
+            <div className="coming-icon">🚀</div>
+            <h2>{activePage}</h2>
+            <p>This module will be developed in the next stages.</p>
+            <button
+              className="primary-button"
+              onClick={() => setActivePage("Dashboard")}
+            >
+              Back to Dashboard
+            </button>
+          </section>
+        )}
+
+        <footer className="footer">
+          Restaurant POS · Development Preview · Demo Data
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+
+export default Dashboard;

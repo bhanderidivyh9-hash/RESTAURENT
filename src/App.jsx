@@ -1,4 +1,6 @@
 import { useEffect, useState, useRef } from "react";
+import { supabase } from "./supabase";
+import AuthGate from "./AuthGate";
 import "./App.css";
 // Load saved data from localStorage
 function getSavedData(key, defaultValue) {
@@ -2640,8 +2642,7 @@ function SettingsManagement({ settings, setSettings }) {
 
 
 
-
-function Dashboard() {
+function RestaurantDashboard({ restaurant, userEmail, onLogout }) {
   const [menuItems, setMenuItems] = usePersistentState(
     "restaurantMenu",
     initialMenuItems
@@ -2921,14 +2922,12 @@ function Dashboard() {
         </div>
 
         <div className="restaurant-switch">
-          <span className="restaurant-icon">🍽️</span>
-          <div>
-            <strong>{settings.restaurantName}</strong>
-            <small>Demo Account</small>
-          </div>
-          <span className="switch-arrow">⌄</span>
-        </div>
-
+  <span className="restaurant-icon">🍽️</span>
+  <div>
+    <strong>{restaurant.name}</strong>
+    <small>Registered Restaurant</small>
+  </div>
+</div>
         <p className="nav-heading">MAIN MENU</p>
 
         <nav className="navigation">
@@ -2964,13 +2963,17 @@ function Dashboard() {
           </button>
 
           <div className="user-profile">
-            <div className="avatar">AD</div>
-            <div>
-              <strong>Admin User</strong>
-              <small>Restaurant Admin</small>
-            </div>
-            <span>•••</span>
-          </div>
+  <div className="avatar">👤</div>
+  <div>
+    <strong>Restaurant Owner</strong>
+    <small>{userEmail}</small>
+  </div>
+</div>
+
+<button className="nav-item" onClick={onLogout}>
+  <span className="nav-icon">↪</span>
+  Logout
+</button>
         </div>
       </aside>
 
@@ -3313,12 +3316,15 @@ function Dashboard() {
         )}
 
         <footer className="footer">
-          Restaurant POS · Development Preview · Demo Data
+          Restaurant POS · {restaurant.name}
         </footer>
       </main>
     </div>
   );
 }
 
+function Dashboard() {
+  return <AuthGate Dashboard={RestaurantDashboard} />;
+}
 
 export default Dashboard;

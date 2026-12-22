@@ -344,9 +344,7 @@ function POSBilling({
   const [selectedTable, setSelectedTable] = useState("");
   const [search, setSearch] = useState("");
   const [orderType, setOrderType] = useState("Dine-in");
-  const [paymentMethod, setPaymentMethod] = useState("Cash");
-  const [discount, setDiscount] = useState("0");
-
+ 
   const symbol = currencySymbols[settings.currency] || "₹";
   const gstRate = Number(settings.gstRate) || 0;
 
@@ -386,20 +384,14 @@ function POSBilling({
     );
   };
 
-  // BILL CALCULATION
-  const subtotal = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
-  );
+ // BILL CALCULATION
+const subtotal = cart.reduce(
+  (sum, item) => sum + item.price * item.quantity,
+  0
+);
 
-  const discountAmount = Math.min(
-    subtotal,
-    Math.max(0, Number(discount) || 0)
-  );
-
-  const taxableAmount = subtotal - discountAmount;
-  const gst = (taxableAmount * gstRate) / 100;
-  const total = taxableAmount + gst;
+const gst = (subtotal * gstRate) / 100;
+const total = subtotal + gst;
 
   // COMPLETE ORDER
   const checkout = async () => {
@@ -478,21 +470,78 @@ function POSBilling({
       ];
     });
 
+   
+    // CREATE DAILY ORDER NUMBER
+    const now = new Date();
+
+    // Use the browser's local calendar date
+    const todayKey = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0"),
+    ].join("-");
+
+    // GET EXISTING ORDERS FOR THIS RESTAURANT
+    const { data: existingOrders, error: fetchError } =
+      await supabase
+        .from("orders")
+        .select("order_data")
+        .eq("restaurant_id", restaurantId);
+
+    if (fetchError) {
+      console.error("Daily order number fetch failed:", fetchError);
+      alert("Could not generate order number: " + fetchError.message);
+      return;
+    }
+
+    // COUNT TODAY'S ORDERS OF THE SAME TYPE
+    const todayOrders = (existingOrders || []).filter((row) => {
+      const order = row.order_data;
+
+      if (!order?.createdAt) return false;
+
+      const orderDate = new Date(order.createdAt);
+
+      if (Number.isNaN(orderDate.getTime())) return false;
+
+      const orderDateKey = [
+        orderDate.getFullYear(),
+        String(orderDate.getMonth() + 1).padStart(2, "0"),
+        String(orderDate.getDate()).padStart(2, "0"),
+      ].join("-");
+
+      return (
+        orderDateKey === todayKey &&
+        order.orderType === orderType
+      );
+    });
+
+    const dailyNumber = todayOrders.length + 1;
+
+    const displayOrderNumber =
+      orderType === "Parcel"
+        ? `#PARCEL${dailyNumber}`
+        : `#ORDER${dailyNumber}`;
+
     // CREATE ORDER
-    // IMPORTANT: Save a full ISO timestamp for Kitchen timer.
     const orderCreatedAt = new Date().toISOString();
 
     const newOrder = {
+      // Unique database ID - do not reset this
       id: `${settings.orderPrefix || "ORD"}-${Date.now()
         .toString()
         .slice(-6)}`,
+
+      // Daily display number
+      displayOrderNumber,
 
       customerId,
       customerName: cleanName,
       customerPhone: cleanPhone,
 
       items: [...cart],
-      orderType,
+
+      orderType: orderType,
 
       tableId:
         orderType === "Dine-in"
@@ -504,41 +553,41 @@ function POSBilling({
           ? selectedTableData?.name
           : null,
 
-      paymentMethod,
-      subtotal,
-      discount: discountAmount,
-      gst,
-      total,
+      paymentMethod: null,
+      paymentStatus: "Unpaid",
 
+      subtotal,
+gst,
+total,
       status: "Pending",
 
-      // Both fields contain the same full timestamp.
       createdAt: orderCreatedAt,
       createdAtISO: orderCreatedAt,
     };
 
+
     // SAVE ORDER TO SUPABASE
-const { error: saveError } = await supabase
-  .from("orders")
-  .insert({
-    id: newOrder.id,
-    restaurant_id: restaurantId,
-    order_data: newOrder,
-  });
+    const { error: saveError } = await supabase
+      .from("orders")
+      .insert({
+        id: newOrder.id,
+        restaurant_id: restaurantId,
+        order_data: newOrder,
+      });
 
-if (saveError) {
-  console.error("Order save failed:", saveError);
-  alert("Failed to save order: " + saveError.message);
-  return;
-}
+    if (saveError) {
+      console.error("Order save failed:", saveError);
+      alert("Failed to save order: " + saveError.message);
+      return;
+    }
 
-// UPDATE LOCAL ORDERS AFTER SUCCESSFUL SAVE
-setOrders((previous) => [
-  ...previous,
-  newOrder,
-]);
+    // UPDATE LOCAL ORDERS AFTER SUCCESSFUL SAVE
+    setOrders((previous) => [
+      ...previous,
+      newOrder,
+    ]);
 
-    // MARK TABLE OCCUPIED
+    // MARK TABLE OCCUPIED ONLY FOR DINE-IN
     if (orderType === "Dine-in") {
       setTables((prev) =>
         prev.map((table) =>
@@ -552,12 +601,15 @@ setOrders((previous) => [
       );
     }
 
-    alert("Order successfully sent to kitchen!");
+    alert(
+      orderType === "Parcel"
+        ? "Parcel order successfully sent to kitchen!"
+        : "Dine-in order successfully sent to kitchen!"
+    );
 
     // CLEAR BILLING FIELDS
     setCart([]);
     setSelectedTable("");
-    setDiscount("0");
     setCustomerName("");
     setCustomerPhone("");
   };
@@ -623,12 +675,11 @@ setOrders((previous) => [
               setSelectedTable("");
             }}
           >
-            <option>Dine-in</option>
-            <option>Takeaway</option>
-            <option>Delivery</option>
+            <option value="Dine-in">Dine In</option>
+            <option value="Parcel">Parcel</option>
           </select>
 
-          {/* TABLE SELECTION */}
+          {/* TABLE SELECTION - DINE IN ONLY */}
           {orderType === "Dine-in" && (
             <>
               <label>Select Table</label>
@@ -744,17 +795,6 @@ setOrders((previous) => [
               </strong>
             </p>
 
-            <label>Discount ({symbol})</label>
-
-            <input
-              type="number"
-              min="0"
-              value={discount}
-              onChange={(e) =>
-                setDiscount(e.target.value)
-              }
-            />
-
             <p>
               GST ({gstRate}%)
               <strong>
@@ -771,31 +811,17 @@ setOrders((previous) => [
 
           </div>
 
-          {/* PAYMENT METHOD */}
-          <label>Payment Method</label>
-
-          <select
-            value={paymentMethod}
-            onChange={(e) =>
-              setPaymentMethod(e.target.value)
-            }
-          >
-            <option>Cash</option>
-            <option>UPI</option>
-            <option>Card</option>
-          </select>
-
           {/* COMPLETE ORDER */}
           <button
             type="button"
             className="pos-checkout"
             onClick={checkout}
           >
-            Complete Order
+            Confirm Order & Send to Kitchen
           </button>
 
           <p className="pos-note">
-            Demo checkout only. No actual payment is processed.
+            Order will be sent directly to the kitchen. Payment pending.
           </p>
 
         </div>
@@ -803,6 +829,7 @@ setOrders((previous) => [
     </div>
   );
 }
+
 
 
 
@@ -998,7 +1025,6 @@ const toggleItem = async (orderId, itemKey, isChecked) => {
   );
 };
 
-
 // CONFIRM COMPLETED ORDER AND SAVE TO SUPABASE
 const confirmOrder = async (orderId) => {
   const confirmed = window.confirm(
@@ -1026,7 +1052,21 @@ const confirmOrder = async (orderId) => {
 
   const updatedOrder = {
     ...order,
+
+    // Kitchen status
     status: "Completed",
+
+    // Keep parcel active until its checkbox is selected
+    ...(order.orderType === "Parcel" ||
+    order.orderType === "Takeaway"
+      ? {
+          parcelStatus:
+            order.parcelStatus === "Completed"
+              ? "Completed"
+              : "Ready",
+        }
+      : {}),
+
     completedAt,
     preparationTimeSeconds,
   };
@@ -1164,9 +1204,9 @@ const timerCritical = minutes >= 30;
     return (
       <div
         className={`kitchen-order ${orderColorClass}`}
-        key={order.id}
+        key={order.displayOrderNumber || order.id}
       >
-        <h3>{order.id}</h3>
+        <h3>{order.displayOrderNumber || order.id}</h3>
 
         <p className="kitchen-customer">
           Customer: {order.customerName || "Walk-in Customer"}
@@ -1364,12 +1404,68 @@ const timerCritical = minutes >= 30;
 
 
 
-function TableManagement({ tables, setTables }) {
-  const [activeTab, setActiveTab] = useState("Table");
 
+function TableManagement({
+  tables,
+  setTables,
+  orders,
+  setOrders,
+  restaurantId,
+}) {
+  const [activeTab, setActiveTab] = useState("Table");
   const [tableName, setTableName] = useState("");
   const [capacity, setCapacity] = useState("4");
+  const [selectedTable, setSelectedTable] = useState(null);
+  const [showTableDetails, setShowTableDetails] = useState(false);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("Cash");
 
+  // PARCEL STATES
+  const [selectedParcel, setSelectedParcel] = useState(null);
+  const [showParcelDetails, setShowParcelDetails] = useState(false);
+  const [parcelFilter, setParcelFilter] = useState("All");
+
+  const selectedTableOrder = selectedTable
+    ? orders.find(
+        (order) =>
+          Number(order.tableId) === Number(selectedTable.id) &&
+          order.paymentStatus !== "Paid"
+      )
+    : null;
+
+  // INCLUDE NEW PARCEL ORDERS AND OLD TAKEAWAY ORDERS
+  const parcelOrders = orders.filter(
+    (order) =>
+      order.orderType === "Parcel" ||
+      order.orderType === "Takeaway"
+  );
+  // GET INDEPENDENT PARCEL STATUS
+const getParcelStatus = (order) => {
+  if (order.parcelStatus) {
+    return order.parcelStatus;
+  }
+
+  // Old kitchen-completed parcels are still awaiting handover
+  if (order.status === "Completed") {
+    return "Ready";
+  }
+
+  return order.status || "Pending";
+};
+  const filteredParcelOrders = parcelOrders.filter((order) => {
+  const parcelStatus = getParcelStatus(order);
+
+  if (parcelFilter === "All") {
+    return parcelStatus !== "Completed";
+  }
+
+  return parcelStatus === parcelFilter;
+});
+
+  const selectedParcelOrder = selectedParcel
+    ? orders.find((order) => order.id === selectedParcel.id)
+    : null;
+
+  // ADD NEW TABLE
   const addTable = () => {
     if (!tableName.trim()) {
       alert("Please enter a table name.");
@@ -1390,6 +1486,7 @@ function TableManagement({ tables, setTables }) {
     setCapacity("4");
   };
 
+  // UPDATE TABLE STATUS
   const updateStatus = (id, status) => {
     setTables((prev) =>
       prev.map((table) =>
@@ -1398,6 +1495,137 @@ function TableManagement({ tables, setTables }) {
     );
   };
 
+  // CONFIRM TABLE PAYMENT
+  const confirmTablePayment = async () => {
+    if (!selectedTableOrder) {
+      alert("No active order found for this table.");
+      return;
+    }
+
+    const updatedOrder = {
+      ...selectedTableOrder,
+      paymentMethod: selectedPaymentMethod,
+      paymentStatus: "Paid",
+      paidAt: new Date().toISOString(),
+    };
+
+    const { error } = await supabase
+      .from("orders")
+      .update({
+        order_data: updatedOrder,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", selectedTableOrder.id)
+      .eq("restaurant_id", restaurantId);
+
+    if (error) {
+      alert("Payment update failed: " + error.message);
+      return;
+    }
+
+    setOrders((previous) =>
+      previous.map((order) =>
+        order.id === updatedOrder.id ? updatedOrder : order
+      )
+    );
+
+    setTables((previous) =>
+      previous.map((table) =>
+        Number(table.id) === Number(selectedTable.id)
+          ? { ...table, status: "Available" }
+          : table
+      )
+    );
+
+    setShowTableDetails(false);
+    setSelectedTable(null);
+
+    alert("Payment confirmed! Table released.");
+  };
+
+  // UPDATE PARCEL ORDER IN SUPABASE AND LOCAL STATE
+  const updateParcelOrder = async (updatedOrder) => {
+    const { error } = await supabase
+      .from("orders")
+      .update({
+        order_data: updatedOrder,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", updatedOrder.id)
+      .eq("restaurant_id", restaurantId);
+
+    if (error) {
+      alert("Parcel order update failed: " + error.message);
+      return false;
+    }
+
+    setOrders((previous) =>
+      previous.map((order) =>
+        order.id === updatedOrder.id ? updatedOrder : order
+      )
+    );
+
+    setSelectedParcel(updatedOrder);
+
+    return true;
+  };
+
+  // CONFIRM PARCEL PAYMENT
+  const confirmParcelPayment = async () => {
+    if (!selectedParcelOrder) {
+      alert("Parcel order not found.");
+      return;
+    }
+
+    if (selectedParcelOrder.paymentStatus === "Paid") {
+      alert("This parcel order is already paid.");
+      return;
+    }
+
+    const updatedOrder = {
+      ...selectedParcelOrder,
+      paymentMethod: selectedPaymentMethod,
+      paymentStatus: "Paid",
+      paidAt: new Date().toISOString(),
+    };
+
+    const success = await updateParcelOrder(updatedOrder);
+
+    if (success) {
+      alert("Parcel payment confirmed successfully!");
+    }
+  };
+
+ // MARK PARCEL AS COMPLETED WITHOUT CHANGING KITCHEN STATUS
+const completeParcelOrder = async () => {
+  if (!selectedParcelOrder) {
+    alert("Parcel order not found.");
+    return;
+  }
+
+  if (
+    getParcelStatus(selectedParcelOrder) !== "Ready" ||
+    selectedParcelOrder.paymentStatus !== "Paid"
+  ) {
+    alert("Parcel must be Ready and payment must be confirmed.");
+    return;
+  }
+
+  const updatedOrder = {
+    ...selectedParcelOrder,
+    parcelStatus: "Completed",
+    parcelCompletedAt: new Date().toISOString(),
+  };
+
+  const success = await updateParcelOrder(updatedOrder);
+
+  if (success) {
+    setShowParcelDetails(false);
+    setSelectedParcel(null);
+    alert("Parcel handover completed successfully!");
+  }
+};
+  // DELETE TABLE
   const deleteTable = (id) => {
     if (window.confirm("Are you sure you want to delete this table?")) {
       setTables((prev) =>
@@ -1406,6 +1634,7 @@ function TableManagement({ tables, setTables }) {
     }
   };
 
+  // TABLE COUNTS
   const available = tables.filter(
     (table) => table.status === "Available"
   ).length;
@@ -1418,35 +1647,59 @@ function TableManagement({ tables, setTables }) {
     (table) => table.status === "Reserved"
   ).length;
 
+ // PARCEL COUNTS
+const parcelPending = parcelOrders.filter(
+  (order) => getParcelStatus(order) === "Pending"
+).length;
+
+const parcelPreparing = parcelOrders.filter(
+  (order) => getParcelStatus(order) === "Preparing"
+).length;
+
+const parcelReady = parcelOrders.filter(
+  (order) => getParcelStatus(order) === "Ready"
+).length;
+
+const parcelCompleted = parcelOrders.filter(
+  (order) => getParcelStatus(order) === "Completed"
+).length;
+
   return (
     <div className="table-page">
 
       {/* TABLE AND PARCEL TABS */}
-     <div className="table-page-tabs">
+      <div className="table-page-tabs">
 
-  <button
-    className={`table-tab-card ${activeTab === "Table" ? "active table-active" : ""}`}
-    onClick={() => setActiveTab("Table")}
-  >
-    <span className="tab-icon">🍽️</span>
-    <span className="tab-title">TABLE</span>
-    <span className="tab-subtitle">Dine In</span>
-  </button>
+        <button
+          className={`table-tab-card ${
+            activeTab === "Table" ? "active table-active" : ""
+          }`}
+          onClick={() => setActiveTab("Table")}
+        >
+          <span className="tab-icon">🍽️</span>
+          <span className="tab-title">TABLE</span>
+          <span className="tab-subtitle">Dine In</span>
+        </button>
 
-  <button
-    className={`table-tab-card ${activeTab === "Parcel" ? "active parcel-active" : ""}`}
-    onClick={() => setActiveTab("Parcel")}
-  >
-    <span className="tab-icon">📦</span>
-    <span className="tab-title">PARCEL</span>
-    <span className="tab-subtitle">Takeaway</span>
-  </button>
+        <button
+          className={`table-tab-card ${
+            activeTab === "Parcel" ? "active parcel-active" : ""
+          }`}
+          onClick={() => setActiveTab("Parcel")}
+        >
+          <span className="tab-icon">📦</span>
+          <span className="tab-title">PARCEL</span>
+          <span className="tab-subtitle">Parcel Orders</span>
+        </button>
 
-</div>
+      </div>
 
-      {/* TABLE PAGE */}
+      {/* =====================================
+          TABLE MANAGEMENT
+      ===================================== */}
       {activeTab === "Table" && (
         <>
+
           <div className="table-header">
             <div>
               <h2>Table Management</h2>
@@ -1454,7 +1707,9 @@ function TableManagement({ tables, setTables }) {
             </div>
           </div>
 
+          {/* TABLE STATISTICS */}
           <div className="table-stats">
+
             <div className="table-stat-card">
               <span>Total Tables</span>
               <h2>{tables.length}</h2>
@@ -1474,12 +1729,15 @@ function TableManagement({ tables, setTables }) {
               <span>Reserved</span>
               <h2>{reserved}</h2>
             </div>
+
           </div>
 
+          {/* ADD NEW TABLE */}
           <div className="table-add-section">
             <h3>Add New Table</h3>
 
             <div className="table-add-form">
+
               <input
                 placeholder="Enter table name"
                 value={tableName}
@@ -1497,72 +1755,697 @@ function TableManagement({ tables, setTables }) {
                 <option value="10">10 Seats</option>
               </select>
 
-              <button onClick={addTable}>+ Add Table</button>
+              <button onClick={addTable}>
+                + Add Table
+              </button>
+
             </div>
           </div>
 
+          {/* RESTAURANT TABLE CARDS */}
           <div className="table-list-section">
             <h3>Restaurant Tables</h3>
 
-            <div className="table-list">
+            <div className="table-card-grid">
+
               {tables.map((table) => (
-                <div className="table-row" key={table.id}>
-                  <div className="table-info">
-                    <strong>{table.name}</strong>
-                    <span>{table.capacity} Seats</span>
-                  </div>
+                <button
+                  key={table.id}
+                  className={`restaurant-table-card ${
+                    table.status.toLowerCase()
+                  } ${
+                    selectedTable?.id === table.id ? "selected" : ""
+                  }`}
+                  onClick={() => {
+                    setSelectedTable(table);
+                    setShowTableDetails(true);
+                  }}
+                >
 
-                  <select
-                    value={table.status}
-                    onChange={(e) =>
-                      updateStatus(table.id, e.target.value)
-                    }
-                    className={`table-status ${table.status.toLowerCase()}`}
+                  <svg
+                    className="table-icon"
+                    viewBox="0 0 120 100"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
                   >
-                    <option value="Available">Available</option>
-                    <option value="Occupied">Occupied</option>
-                    <option value="Reserved">Reserved</option>
-                  </select>
+                    <path
+                      d="M28 38 H92"
+                      stroke="currentColor"
+                      strokeWidth="6"
+                      strokeLinecap="round"
+                    />
 
-                  {table.status === "Occupied" && (
-                    <button
-                      className="table-release"
-                      onClick={() =>
-                        updateStatus(table.id, "Available")
-                      }
+                    <path
+                      d="M60 40 V78 M43 80 H77"
+                      stroke="currentColor"
+                      strokeWidth="6"
+                      strokeLinecap="round"
+                    />
+
+                    <path
+                      d="M19 28 L24 62 L42 62 M24 62 L19 82 M42 62 L42 82"
+                      stroke="currentColor"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+
+                    <path
+                      d="M101 28 L96 62 L78 62 M96 62 L101 82 M78 62 L78 82"
+                      stroke="currentColor"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+
+                  </svg>
+
+                  <span className="restaurant-table-number">
+                    {table.name}
+                  </span>
+
+                  <span className="restaurant-table-seats">
+
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="19"
+                      height="19"
+                      fill="currentColor"
+                      aria-hidden="true"
                     >
-                      Release
-                    </button>
-                  )}
+                      <circle cx="12" cy="7" r="4" />
+                      <path d="M4 21v-2a8 8 0 0 1 16 0v2z" />
+                    </svg>
 
-                  <button
-                    className="table-delete"
-                    onClick={() => deleteTable(table.id)}
-                  >
-                    Delete
-                  </button>
-                </div>
+                    {table.capacity} Seats
+
+                  </span>
+
+                </button>
               ))}
+
             </div>
           </div>
+
+          {/* TABLE DETAILS POPUP */}
+          {showTableDetails && selectedTable && (
+            <div className="table-popup-overlay">
+
+              <div className="table-popup table-details-panel">
+
+                <div className="table-details-header">
+
+                  <div>
+                    <span className="table-details-label">
+                      TABLE DETAILS
+                    </span>
+
+                    <h2>{selectedTable.name}</h2>
+
+                    <p>{selectedTable.capacity} Seats</p>
+                  </div>
+
+                  <button
+                    className="table-popup-close"
+                    onClick={() => {
+                      setShowTableDetails(false);
+                      setSelectedTable(null);
+                    }}
+                  >
+                    ✕
+                  </button>
+
+                </div>
+
+                <div className="table-status-row">
+                  <span>Table Status</span>
+
+                  <span
+                    className={`table-status-badge ${
+                      selectedTable.status.toLowerCase()
+                    }`}
+                  >
+                    {selectedTable.status}
+                  </span>
+                </div>
+
+                {selectedTableOrder ? (
+                  <>
+
+                    {/* CUSTOMER INFORMATION */}
+                    <div className="table-details-section">
+
+                      <h3>Customer Information</h3>
+
+                      <div className="table-customer-card">
+
+                        <div>
+                          <span>Customer Name</span>
+                          <strong>
+                            {selectedTableOrder.customerName ||
+                              "Walk-in Customer"}
+                          </strong>
+                        </div>
+
+                        <div>
+                          <span>Phone Number</span>
+                          <strong>
+                            {selectedTableOrder.customerPhone ||
+                              "Not provided"}
+                          </strong>
+                        </div>
+
+                      </div>
+                    </div>
+
+                    {/* ORDER ITEMS */}
+                    <div className="table-details-section">
+
+                      <div className="table-section-heading">
+                        <h3>Order Items</h3>
+
+                        <span>
+                          {selectedTableOrder.items?.length || 0} Items
+                        </span>
+                      </div>
+                      <div className="parcel-filter-tabs">
+  {["All", "Pending", "Preparing", "Ready", "Completed"].map(
+    (filter) => (
+      <button
+        key={filter}
+        className={parcelFilter === filter ? "active" : ""}
+        onClick={() => setParcelFilter(filter)}
+      >
+        {filter}
+      </button>
+    )
+  )}
+</div>
+
+                      <div className="table-order-list">
+
+                        {selectedTableOrder.items?.map((item, index) => (
+                          <div
+                            className="table-order-item"
+                            key={index}
+                          >
+                            <div>
+                              <strong>{item.name}</strong>
+                              <span>Qty: {item.quantity}</span>
+                            </div>
+
+                            <strong>
+                              ₹{(
+                                Number(item.price) *
+                                Number(item.quantity)
+                              ).toFixed(2)}
+                            </strong>
+                          </div>
+                        ))}
+
+                      </div>
+
+                      <div className="table-kitchen-status">
+                        <span>Kitchen Order Status</span>
+                        <strong>{selectedTableOrder.status}</strong>
+                      </div>
+
+                    </div>
+
+                    {/* BILL SUMMARY */}
+                    <div className="table-details-section table-bill-section">
+
+                      <h3>Bill Summary</h3>
+
+                      <div className="table-bill-row">
+                        <span>Subtotal</span>
+                        <strong>
+                          ₹{Number(
+                            selectedTableOrder.subtotal || 0
+                          ).toFixed(2)}
+                        </strong>
+                      </div>
+
+                      <div className="table-bill-row">
+                        <span>Discount</span>
+                        <strong>
+                          ₹{Number(
+                            selectedTableOrder.discount || 0
+                          ).toFixed(2)}
+                        </strong>
+                      </div>
+
+                      <div className="table-bill-row">
+                        <span>GST</span>
+                        <strong>
+                          ₹{Number(
+                            selectedTableOrder.gst || 0
+                          ).toFixed(2)}
+                        </strong>
+                      </div>
+
+                      <div className="table-bill-total">
+                        <span>Total Amount</span>
+                        <strong>
+                          ₹{Number(
+                            selectedTableOrder.total || 0
+                          ).toFixed(2)}
+                        </strong>
+                      </div>
+
+                    </div>
+
+                    {/* PAYMENT SECTION */}
+                    <div className="table-details-section table-payment-section">
+
+                      {selectedTableOrder.paymentStatus !== "Paid" ? (
+                        <>
+
+                          <h3>Payment</h3>
+
+                          <label>Select Payment Method</label>
+
+                          <select
+                            value={selectedPaymentMethod}
+                            onChange={(e) =>
+                              setSelectedPaymentMethod(e.target.value)
+                            }
+                          >
+                            <option value="Cash">Cash</option>
+                            <option value="UPI">UPI</option>
+                            <option value="Card">Card</option>
+                          </select>
+
+                          <button
+                            className="primary-button"
+                            onClick={confirmTablePayment}
+                          >
+                            Confirm Payment & Release Table
+                          </button>
+
+                        </>
+                      ) : (
+
+                        <div className="table-payment-success">
+                          <strong>Payment Completed</strong>
+                          <span>
+                            Method: {selectedTableOrder.paymentMethod}
+                          </span>
+                        </div>
+
+                      )}
+
+                    </div>
+
+                  </>
+                ) : (
+
+                  <div className="table-empty-order">
+                    <h3>No Active Order</h3>
+                    <p>
+                      No customer order is currently linked to this table.
+                    </p>
+                  </div>
+
+                )}
+
+                <button
+                  className="table-details-close-button"
+                  onClick={() => {
+                    setShowTableDetails(false);
+                    setSelectedTable(null);
+                  }}
+                >
+                  Close
+                </button>
+
+              </div>
+            </div>
+          )}
+
         </>
       )}
 
-      {/* EMPTY PARCEL PAGE */}
+      {/* =====================================
+          PARCEL MANAGEMENT
+      ===================================== */}
       {activeTab === "Parcel" && (
         <div className="parcel-page">
+
           <div className="table-header">
             <div>
               <h2>Parcel Management</h2>
-              <p>Manage parcel orders.</p>
+              <p>Manage parcel orders, kitchen progress and payments.</p>
             </div>
           </div>
+
+          {/* PARCEL STATISTICS */}
+          <div className="table-stats">
+
+            <div className="table-stat-card">
+              <span>Total Parcels</span>
+              <h2>{parcelOrders.length}</h2>
+            </div>
+
+            <div className="table-stat-card">
+              <span>Pending</span>
+              <h2>{parcelPending}</h2>
+            </div>
+
+            <div className="table-stat-card">
+              <span>Preparing</span>
+              <h2>{parcelPreparing}</h2>
+            </div>
+
+            <div className="table-stat-card">
+              <span>Ready</span>
+              <h2>{parcelReady}</h2>
+            </div>
+
+          </div>
+
+          <div className="table-list-section">
+
+            <div className="table-section-heading">
+              <h3>Parcel Orders</h3>
+              <span>{parcelCompleted} Completed</span>
+            </div>
+
+          {filteredParcelOrders.length === 0 ? (
+
+              <div className="table-empty-order">
+                <h3>No Parcel Orders Yet</h3>
+                <p>
+                  Confirm a Parcel order from POS to see it here.
+                </p>
+              </div>
+
+            ) : (
+
+              <div className="table-card-grid">
+
+               {filteredParcelOrders.map((order) => (
+                  <button
+                    key={order.displayOrderNumber || order.id}
+                    className={`restaurant-table-card parcel-order-card ${
+  getParcelStatus(order) === "Completed"
+    ? "parcel-completed"
+    : getParcelStatus(order) === "Ready"
+    ? "parcel-ready"
+    : getParcelStatus(order) === "Preparing"
+    ? "parcel-preparing"
+    : "parcel-pending"
+}`}
+                    onClick={() => {
+                      setSelectedParcel(order);
+                      setSelectedPaymentMethod(
+                        order.paymentMethod || "Cash"
+                      );
+                      setShowParcelDetails(true);
+                    }}
+                  >
+
+                    <span className="table-icon parcel-card-icon">
+                      📦
+                    </span>
+
+                    <span className="restaurant-table-number">
+                      {order.displayOrderNumber || order.id}
+                    </span>
+
+                    <span className="parcel-card-customer">
+                      {order.customerName || "Walk-in Customer"}
+                    </span>
+
+                    <span className="parcel-card-amount">
+                      ₹{Number(order.total || 0).toFixed(2)}
+                    </span>
+
+                    <span className="parcel-card-status">
+  {getParcelStatus(order)}
+</span>
+
+                    <span className="parcel-card-payment">
+                      Payment: {order.paymentStatus || "Unpaid"}
+                    </span>
+
+                  </button>
+                ))}
+
+              </div>
+
+            )}
+
+          </div>
+
+          {/* PARCEL DETAILS POPUP */}
+          {showParcelDetails && selectedParcelOrder && (
+            <div className="table-popup-overlay">
+
+              <div className="table-popup table-details-panel">
+
+                {/* POPUP HEADER */}
+                <div className="table-details-header">
+
+                  <div>
+                    <span className="table-details-label">
+                      PARCEL ORDER DETAILS
+                    </span>
+
+                    <h2>{selectedParcelOrder.id}</h2>
+
+                    <p>Parcel Order</p>
+                  </div>
+
+                  <button
+                    className="table-popup-close"
+                    onClick={() => {
+                      setShowParcelDetails(false);
+                      setSelectedParcel(null);
+                    }}
+                  >
+                    ✕
+                  </button>
+
+                </div>
+
+                {/* ORDER STATUS */}
+                <div className="table-status-row">
+                  <span>Kitchen Order Status</span>
+
+                 <span className="table-status-badge">
+  {getParcelStatus(selectedParcelOrder)}
+</span>
+                </div>
+
+                {/* CUSTOMER INFORMATION */}
+                <div className="table-details-section">
+
+                  <h3>Customer Information</h3>
+
+                  <div className="table-customer-card">
+
+                    <div>
+                      <span>Customer Name</span>
+                      <strong>
+                        {selectedParcelOrder.customerName ||
+                          "Walk-in Customer"}
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span>Phone Number</span>
+                      <strong>
+                        {selectedParcelOrder.customerPhone ||
+                          "Not provided"}
+                      </strong>
+                    </div>
+
+                  </div>
+                </div>
+
+                {/* ORDER ITEMS */}
+                <div className="table-details-section">
+
+                  <div className="table-section-heading">
+                    <h3>Order Items</h3>
+
+                    <span>
+                      {selectedParcelOrder.items?.length || 0} Items
+                    </span>
+                  </div>
+
+                  <div className="table-order-list">
+
+                    {selectedParcelOrder.items?.map((item, index) => (
+                      <div
+                        className="table-order-item"
+                        key={index}
+                      >
+
+                        <div>
+                          <strong>{item.name}</strong>
+                          <span>Qty: {item.quantity}</span>
+                        </div>
+
+                        <strong>
+                          ₹{(
+                            Number(item.price) *
+                            Number(item.quantity)
+                          ).toFixed(2)}
+                        </strong>
+
+                      </div>
+                    ))}
+
+                  </div>
+
+                </div>
+
+                {/* BILL SUMMARY */}
+                <div className="table-details-section table-bill-section">
+
+                  <h3>Bill Summary</h3>
+
+                  <div className="table-bill-row">
+                    <span>Subtotal</span>
+                    <strong>
+                      ₹{Number(
+                        selectedParcelOrder.subtotal || 0
+                      ).toFixed(2)}
+                    </strong>
+                  </div>
+
+                  <div className="table-bill-row">
+                    <span>Discount</span>
+                    <strong>
+                      ₹{Number(
+                        selectedParcelOrder.discount || 0
+                      ).toFixed(2)}
+                    </strong>
+                  </div>
+
+                  <div className="table-bill-row">
+                    <span>GST</span>
+                    <strong>
+                      ₹{Number(
+                        selectedParcelOrder.gst || 0
+                      ).toFixed(2)}
+                    </strong>
+                  </div>
+
+                  <div className="table-bill-total">
+                    <span>Total Amount</span>
+                    <strong>
+                      ₹{Number(
+                        selectedParcelOrder.total || 0
+                      ).toFixed(2)}
+                    </strong>
+                  </div>
+
+                </div>
+
+                {/* PARCEL PAYMENT */}
+                <div className="table-details-section table-payment-section">
+
+                  {selectedParcelOrder.paymentStatus !== "Paid" ? (
+                    <>
+
+                      <h3>Payment</h3>
+
+                      <label>Select Payment Method</label>
+
+                      <select
+                        value={selectedPaymentMethod}
+                        onChange={(e) =>
+                          setSelectedPaymentMethod(e.target.value)
+                        }
+                      >
+                        <option value="Cash">Cash</option>
+                        <option value="UPI">UPI</option>
+                        <option value="Card">Card</option>
+                      </select>
+
+                      <button
+                        className="primary-button"
+                        onClick={confirmParcelPayment}
+                      >
+                        Confirm Parcel Payment
+                      </button>
+
+                    </>
+                  ) : (
+
+                    <div className="table-payment-success">
+                      <strong>Payment Completed</strong>
+                      <span>
+                        Method: {selectedParcelOrder.paymentMethod}
+                      </span>
+                    </div>
+
+                  )}
+
+                </div>
+{/* COMPLETE PARCEL CHECKBOX */}
+<div className="table-details-section table-payment-section">
+{getParcelStatus(selectedParcelOrder) === "Completed" ? (
+
+    <div className="table-payment-success">
+      <strong>Parcel Completed ✓</strong>
+      <span>This parcel order has been completed.</span>
+    </div>
+
+ ) : getParcelStatus(selectedParcelOrder) === "Ready" &&
+  selectedParcelOrder.paymentStatus === "Paid" ? (
+<label className="parcel-completion-checkbox">
+  <input
+    type="checkbox"
+    checked={selectedParcelOrder.parcelStatus === "Completed"}
+    onChange={() => {
+      if (selectedParcelOrder.parcelStatus !== "Completed") {
+        completeParcelOrder();
+      }
+    }}
+  />
+  <strong>Confirm Parcel Completion</strong>
+</label>
+  ) : (
+
+    <div className="table-kitchen-status">
+      <span>Parcel Progress</span>
+      <strong>
+       {getParcelStatus(selectedParcelOrder) !== "Ready"
+  ? "Waiting for Kitchen to mark Ready"
+  : "Waiting for payment confirmation"}
+      </strong>
+    </div>
+
+  )}
+
+</div>
+
+                <button
+                  className="table-details-close-button"
+                  onClick={() => {
+                    setShowParcelDetails(false);
+                    setSelectedParcel(null);
+                  }}
+                >
+                  Close
+                </button>
+
+              </div>
+            </div>
+          )}
+
         </div>
       )}
 
     </div>
   );
 }
+
+
 
 
 function CustomerManagement({ customers, setCustomers }) {
@@ -3147,7 +4030,7 @@ const { data, error } = await supabase
   // RECENT ORDERS
   const filteredOrders = [...orders]
     .filter((order) =>
-      `${order.id} ${order.orderType} ${order.tableName || ""}`
+      `${order.displayOrderNumber || order.id} ${order.orderType} ${order.tableName || ""}`
         .toLowerCase()
         .includes(search.toLowerCase())
     )
@@ -3475,8 +4358,8 @@ const { data, error } = await supabase
 
                   <tbody>
                     {filteredOrders.map((order) => (
-                      <tr key={order.id}>
-                        <td className="order-id">{order.id}</td>
+                      <tr key={order.displayOrderNumber || order.id}>
+                        <td className="order-id">{order.displayOrderNumber || order.id}</td>
                         <td>{order.orderType}</td>
                         <td>{order.tableName || "—"}</td>
                         <td>{order.paymentMethod || "Unspecified"}</td>
@@ -3561,10 +4444,15 @@ const { data, error } = await supabase
             setItems={setMenuItems}
           />
         ) : activePage === "Tables" ? (
-          <TableManagement
-            tables={tables}
-            setTables={setTables}
-          />
+         
+<TableManagement
+  tables={tables}
+  setTables={setTables}
+  orders={orders}
+  setOrders={setOrders}
+  restaurantId={restaurant.id}
+/>
+
         ) : activePage === "Kitchen" ? (
           <KitchenDisplay
   orders={orders}

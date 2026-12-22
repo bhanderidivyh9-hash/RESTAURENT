@@ -329,6 +329,7 @@ function MenuManagement({ items, setItems }) {
 
 
 function POSBilling({
+  restaurantId,
   menuItems,
   setOrders,
   tables,
@@ -401,7 +402,7 @@ function POSBilling({
   const total = taxableAmount + gst;
 
   // COMPLETE ORDER
-  const checkout = () => {
+  const checkout = async () => {
     if (cart.length === 0) {
       alert("Please add items to the cart.");
       return;
@@ -516,11 +517,26 @@ function POSBilling({
       createdAtISO: orderCreatedAt,
     };
 
-    // SAVE ORDER
-    setOrders((previous) => [
-      ...previous,
-      newOrder,
-    ]);
+    // SAVE ORDER TO SUPABASE
+const { error: saveError } = await supabase
+  .from("orders")
+  .insert({
+    id: newOrder.id,
+    restaurant_id: restaurantId,
+    order_data: newOrder,
+  });
+
+if (saveError) {
+  console.error("Order save failed:", saveError);
+  alert("Failed to save order: " + saveError.message);
+  return;
+}
+
+// UPDATE LOCAL ORDERS AFTER SUCCESSFUL SAVE
+setOrders((previous) => [
+  ...previous,
+  newOrder,
+]);
 
     // MARK TABLE OCCUPIED
     if (orderType === "Dine-in") {
@@ -2648,7 +2664,86 @@ function RestaurantDashboard({ restaurant, userEmail, onLogout }) {
     initialMenuItems
   );
 
-  const [orders, setOrders] = usePersistentState(
+  const [orders, setOrders] = useState([]);
+const [ordersLoading, setOrdersLoading] = useState(true);
+const [ordersError, setOrdersError] = useState("");
+// LOAD RESTAURANT ORDERS FROM SUPABASE
+useEffect(() => {
+  let cancelled = false;
+
+  async function loadOrders() {
+    setOrdersLoading(true);
+    setOrdersError("");
+
+    const { data, error } = await supabase
+      .from("orders")
+      .select("id, order_data")
+      .eq("restaurant_id", restaurant.id)
+      .order("created_at", { ascending: true });
+
+    if (cancelled) return;
+
+    if (error) {
+      console.error("Failed to load orders:", error);
+      setOrdersError(error.message);
+      setOrdersLoading(false);
+      return;
+    }
+
+    const loadedOrders = (data || []).map((row) => ({
+      ...row.order_data,
+      id: row.order_data.id || row.id,
+    }));
+
+    setOrders(loadedOrders);
+    setOrdersLoading(false);
+  }
+
+  loadOrders();
+
+  return () => {
+    cancelled = true;
+  };
+}, [restaurant.id]);
+// LOAD RESTAURANT ORDERS FROM SUPABASE
+useEffect(() => {
+  let cancelled = false;
+
+  async function loadOrders() {
+    setOrdersLoading(true);
+    setOrdersError("");
+const { data, error } = await supabase
+  .from("orders")
+  .select("id, order_data")
+  .eq("restaurant_id", restaurant.id)
+  .order("created_at", { ascending: false })
+  .limit(100);
+
+    if (cancelled) return;
+
+    if (error) {
+      console.error("Failed to load orders:", error);
+      setOrdersError(error.message);
+      setOrdersLoading(false);
+      return;
+    }
+
+    const loadedOrders = (data || []).map((row) => ({
+      ...row.order_data,
+      id: row.order_data.id || row.id,
+    }));
+
+    setOrders(loadedOrders);
+    setOrdersLoading(false);
+  }
+
+  loadOrders();
+
+  return () => {
+    cancelled = true;
+  };
+}, [restaurant.id]);
+(
     "restaurantOrders",
     []
   );
@@ -3260,6 +3355,7 @@ function RestaurantDashboard({ restaurant, userEmail, onLogout }) {
         ) : activePage === "POS / Orders" ? (
          <POSBilling
   menuItems={menuItems}
+  restaurantId={restaurant.id}
   setOrders={setOrders}
   tables={tables}
   setTables={setTables}

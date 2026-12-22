@@ -809,7 +809,7 @@ setOrders((previous) => [
 
 
 
-function KitchenDisplay({ orders, setOrders }) {
+function KitchenDisplay({ orders, setOrders, restaurantId }) {
   // NOTIFICATION STATES
   const [newOrderAlert, setNewOrderAlert] = useState(() => {
     try {
@@ -944,72 +944,160 @@ const enableKitchenSound = async () => {
 };
 
 
-  // CHECK / UNCHECK KITCHEN ITEMS
-  const toggleItem = (orderId, itemKey, isChecked) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id !== orderId) return order;
+// CHECK / UNCHECK KITCHEN ITEMS AND SAVE TO SUPABASE
+const toggleItem = async (orderId, itemKey, isChecked) => {
+  const order = orders.find(
+    (item) => item.id === orderId
+  );
 
-        const items = order.items || [];
-        
-        const preparedItems = order.preparedItems || [];
+  if (!order) return;
 
-        const updatedPreparedItems = isChecked
-          ? [...new Set([...preparedItems, itemKey])]
-          : preparedItems.filter((key) => key !== itemKey);
+  const preparedItems = order.preparedItems || [];
 
-        const allItemsCompleted =
-          items.length > 0 &&
-          items.every((item, index) =>
-            updatedPreparedItems.includes(
-              String(item.id ?? index)
-            )
-          );
+  const updatedPreparedItems = isChecked
+    ? [...new Set([...preparedItems, itemKey])]
+    : preparedItems.filter((key) => key !== itemKey);
 
-        return {
-          ...order,
-          preparedItems: updatedPreparedItems,
-          status: allItemsCompleted
-            ? "Awaiting Confirmation"
-            : "Preparing"
-        };
-      })
-    );
-  };
+  const items = order.items || [];
 
-  // CONFIRM COMPLETED ORDER
-  const confirmOrder = (orderId) => {
-    const confirmed = window.confirm(
-      "Have you verified this order and confirmed that all items are ready?"
-    );
-
-    if (!confirmed) return;
-
-    setOrders((prev) =>
-      prev.map((order) =>
-        order.id === orderId
-          ? { ...order, status: "Completed" }
-          : order
+  const allItemsCompleted =
+    items.length > 0 &&
+    items.every((item, index) =>
+      updatedPreparedItems.includes(
+        String(item.id ?? index)
       )
     );
+
+  const updatedOrder = {
+    ...order,
+    preparedItems: updatedPreparedItems,
+    status: allItemsCompleted
+      ? "Awaiting Confirmation"
+      : "Preparing",
   };
 
-  // REOPEN COMPLETED ORDER
-  const reopenOrder = (orderId) => {
-    const confirmed = window.confirm(
-      "Are you sure you want to reopen this completed order?"
-    );
+  const { error } = await supabase
+    .from("orders")
+    .update({
+      order_data: updatedOrder,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", orderId)
+    .eq("restaurant_id", restaurantId);
 
-    if (!confirmed) return;
+  if (error) {
+    console.error("Kitchen update failed:", error);
+    alert("Could not save kitchen progress: " + error.message);
+    return;
+  }
 
-    setOrders((prev) =>
-      prev.map((order) =>
-        order.id === orderId
-          ? { ...order, status: "Preparing" }
-          : order
+  setOrders((prev) =>
+    prev.map((item) =>
+      item.id === orderId ? updatedOrder : item
+    )
+  );
+};
+
+
+// CONFIRM COMPLETED ORDER AND SAVE TO SUPABASE
+const confirmOrder = async (orderId) => {
+  const confirmed = window.confirm(
+    "Have you verified this order and confirmed that all items are ready?"
+  );
+
+  if (!confirmed) return;
+
+  const order = orders.find(
+    (item) => item.id === orderId
+  );
+
+  if (!order) return;
+
+  const completedAt = new Date().toISOString();
+
+  const startTime = new Date(order.createdAt).getTime();
+
+  const preparationTimeSeconds = Number.isFinite(startTime)
+    ? Math.max(
+        0,
+        Math.floor((Date.now() - startTime) / 1000)
       )
-    );
+    : 0;
+
+  const updatedOrder = {
+    ...order,
+    status: "Completed",
+    completedAt,
+    preparationTimeSeconds,
   };
+
+  const { error } = await supabase
+    .from("orders")
+    .update({
+      order_data: updatedOrder,
+      updated_at: completedAt,
+    })
+    .eq("id", orderId)
+    .eq("restaurant_id", restaurantId);
+
+  if (error) {
+    console.error("Order completion failed:", error);
+    alert("Could not complete order: " + error.message);
+    return;
+  }
+
+  setOrders((prev) =>
+    prev.map((item) =>
+      item.id === orderId ? updatedOrder : item
+    )
+  );
+
+  alert("Order completed and saved successfully!");
+};
+
+  
+// REOPEN COMPLETED ORDER AND SAVE TO SUPABASE
+const reopenOrder = async (orderId) => {
+  const confirmed = window.confirm(
+    "Are you sure you want to reopen this completed order?"
+  );
+
+  if (!confirmed) return;
+
+  const order = orders.find(
+    (item) => item.id === orderId
+  );
+
+  if (!order) return;
+
+  const updatedOrder = {
+    ...order,
+    status: "Preparing",
+    completedAt: null,
+    preparationTimeSeconds: null,
+  };
+
+  const { error } = await supabase
+    .from("orders")
+    .update({
+      order_data: updatedOrder,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", orderId)
+    .eq("restaurant_id", restaurantId);
+
+  if (error) {
+    console.error("Order reopen failed:", error);
+    alert("Could not reopen order: " + error.message);
+    return;
+  }
+
+  setOrders((prev) =>
+    prev.map((item) =>
+      item.id === orderId ? updatedOrder : item
+    )
+  );
+};
 
   // SEPARATE NEW AND COMPLETED ORDERS
   const newOrders = orders.filter(
@@ -1027,9 +1115,18 @@ const enableKitchenSound = async () => {
 // CALCULATE ORDER ELAPSED TIME
 const orderStartTime = new Date(order.createdAt).getTime();
 
-const elapsedSeconds = Number.isFinite(orderStartTime)
-  ? Math.max(0, Math.floor((currentTime - orderStartTime) / 1000))
-  : 0;
+const orderEndTime = isCompleted && order.completedAt
+  ? new Date(order.completedAt).getTime()
+  : currentTime;
+
+const elapsedSeconds =
+  Number.isFinite(orderStartTime) &&
+  Number.isFinite(orderEndTime)
+    ? Math.max(
+        0,
+        Math.floor((orderEndTime - orderStartTime) / 1000)
+      )
+    : 0;
 
 const minutes = Math.floor(elapsedSeconds / 60);
 const seconds = elapsedSeconds % 60;
@@ -1039,19 +1136,18 @@ const timerText =
 
 const timerWarning = minutes >= 15;
 const timerCritical = minutes >= 30;
-    const allItemsChecked =
-      items.length > 0 &&
-      items.every((item, index) =>
-        (order.preparedItems || []).includes(
-          String(item.id ?? index)
-        )
-      );
-
     const preparedCount = items.filter((item, index) =>
       (order.preparedItems || []).includes(
         String(item.id ?? index)
       )
     ).length;
+    const allItemsChecked =
+  items.length > 0 &&
+  items.every((item, index) =>
+    (order.preparedItems || []).includes(
+      String(item.id ?? index)
+    )
+  );
 
     const progressPercent =
       items.length > 0
@@ -1267,7 +1363,10 @@ const timerCritical = minutes >= 30;
 
 
 
+
 function TableManagement({ tables, setTables }) {
+  const [activeTab, setActiveTab] = useState("Table");
+
   const [tableName, setTableName] = useState("");
   const [capacity, setCapacity] = useState("4");
 
@@ -1286,92 +1385,185 @@ function TableManagement({ tables, setTables }) {
         status: "Available",
       },
     ]);
+
     setTableName("");
     setCapacity("4");
   };
 
   const updateStatus = (id, status) => {
     setTables((prev) =>
-      prev.map((table) => table.id === id ? { ...table, status } : table)
+      prev.map((table) =>
+        table.id === id ? { ...table, status } : table
+      )
     );
   };
 
   const deleteTable = (id) => {
     if (window.confirm("Are you sure you want to delete this table?")) {
-      setTables((prev) => prev.filter((table) => table.id !== id));
+      setTables((prev) =>
+        prev.filter((table) => table.id !== id)
+      );
     }
   };
 
-  const available = tables.filter((table) => table.status === "Available").length;
-  const occupied = tables.filter((table) => table.status === "Occupied").length;
-  const reserved = tables.filter((table) => table.status === "Reserved").length;
+  const available = tables.filter(
+    (table) => table.status === "Available"
+  ).length;
+
+  const occupied = tables.filter(
+    (table) => table.status === "Occupied"
+  ).length;
+
+  const reserved = tables.filter(
+    (table) => table.status === "Reserved"
+  ).length;
 
   return (
     <div className="table-page">
-      <div className="table-header">
-        <div>
-          <h2>Table Management</h2>
-          <p>Manage restaurant tables and seating status.</p>
-        </div>
-      </div>
 
-      <div className="table-stats">
-        <div className="table-stat-card"><span>Total Tables</span><h2>{tables.length}</h2></div>
-        <div className="table-stat-card"><span>Available</span><h2>{available}</h2></div>
-        <div className="table-stat-card"><span>Occupied</span><h2>{occupied}</h2></div>
-        <div className="table-stat-card"><span>Reserved</span><h2>{reserved}</h2></div>
-      </div>
+      {/* TABLE AND PARCEL TABS */}
+     <div className="table-page-tabs">
 
-      <div className="table-add-section">
-        <h3>Add New Table</h3>
-        <div className="table-add-form">
-          <input
-            placeholder="Enter table name"
-            value={tableName}
-            onChange={(e) => setTableName(e.target.value)}
-          />
-          <select value={capacity} onChange={(e) => setCapacity(e.target.value)}>
-            <option value="2">2 Seats</option>
-            <option value="4">4 Seats</option>
-            <option value="6">6 Seats</option>
-            <option value="8">8 Seats</option>
-            <option value="10">10 Seats</option>
-          </select>
-          <button onClick={addTable}>+ Add Table</button>
-        </div>
-      </div>
+  <button
+    className={`table-tab-card ${activeTab === "Table" ? "active table-active" : ""}`}
+    onClick={() => setActiveTab("Table")}
+  >
+    <span className="tab-icon">🍽️</span>
+    <span className="tab-title">TABLE</span>
+    <span className="tab-subtitle">Dine In</span>
+  </button>
 
-      <div className="table-list-section">
-        <h3>Restaurant Tables</h3>
-        <div className="table-list">
-          {tables.map((table) => (
-            <div className="table-row" key={table.id}>
-              <div className="table-info">
-                <strong>{table.name}</strong>
-                <span>{table.capacity} Seats</span>
-              </div>
-              <select
-                value={table.status}
-                onChange={(e) => updateStatus(table.id, e.target.value)}
-                className={`table-status ${table.status.toLowerCase()}`}
-              >
-                <option value="Available">Available</option>
-                <option value="Occupied">Occupied</option>
-                <option value="Reserved">Reserved</option>
-              </select>
-              {table.status === "Occupied" && (
-                <button className="table-release" onClick={() => updateStatus(table.id, "Available")}>
-                  Release
-                </button>
-              )}
-              <button className="table-delete" onClick={() => deleteTable(table.id)}>Delete</button>
+  <button
+    className={`table-tab-card ${activeTab === "Parcel" ? "active parcel-active" : ""}`}
+    onClick={() => setActiveTab("Parcel")}
+  >
+    <span className="tab-icon">📦</span>
+    <span className="tab-title">PARCEL</span>
+    <span className="tab-subtitle">Takeaway</span>
+  </button>
+
+</div>
+
+      {/* TABLE PAGE */}
+      {activeTab === "Table" && (
+        <>
+          <div className="table-header">
+            <div>
+              <h2>Table Management</h2>
+              <p>Manage restaurant tables and seating status.</p>
             </div>
-          ))}
+          </div>
+
+          <div className="table-stats">
+            <div className="table-stat-card">
+              <span>Total Tables</span>
+              <h2>{tables.length}</h2>
+            </div>
+
+            <div className="table-stat-card">
+              <span>Available</span>
+              <h2>{available}</h2>
+            </div>
+
+            <div className="table-stat-card">
+              <span>Occupied</span>
+              <h2>{occupied}</h2>
+            </div>
+
+            <div className="table-stat-card">
+              <span>Reserved</span>
+              <h2>{reserved}</h2>
+            </div>
+          </div>
+
+          <div className="table-add-section">
+            <h3>Add New Table</h3>
+
+            <div className="table-add-form">
+              <input
+                placeholder="Enter table name"
+                value={tableName}
+                onChange={(e) => setTableName(e.target.value)}
+              />
+
+              <select
+                value={capacity}
+                onChange={(e) => setCapacity(e.target.value)}
+              >
+                <option value="2">2 Seats</option>
+                <option value="4">4 Seats</option>
+                <option value="6">6 Seats</option>
+                <option value="8">8 Seats</option>
+                <option value="10">10 Seats</option>
+              </select>
+
+              <button onClick={addTable}>+ Add Table</button>
+            </div>
+          </div>
+
+          <div className="table-list-section">
+            <h3>Restaurant Tables</h3>
+
+            <div className="table-list">
+              {tables.map((table) => (
+                <div className="table-row" key={table.id}>
+                  <div className="table-info">
+                    <strong>{table.name}</strong>
+                    <span>{table.capacity} Seats</span>
+                  </div>
+
+                  <select
+                    value={table.status}
+                    onChange={(e) =>
+                      updateStatus(table.id, e.target.value)
+                    }
+                    className={`table-status ${table.status.toLowerCase()}`}
+                  >
+                    <option value="Available">Available</option>
+                    <option value="Occupied">Occupied</option>
+                    <option value="Reserved">Reserved</option>
+                  </select>
+
+                  {table.status === "Occupied" && (
+                    <button
+                      className="table-release"
+                      onClick={() =>
+                        updateStatus(table.id, "Available")
+                      }
+                    >
+                      Release
+                    </button>
+                  )}
+
+                  <button
+                    className="table-delete"
+                    onClick={() => deleteTable(table.id)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* EMPTY PARCEL PAGE */}
+      {activeTab === "Parcel" && (
+        <div className="parcel-page">
+          <div className="table-header">
+            <div>
+              <h2>Parcel Management</h2>
+              <p>Manage parcel orders.</p>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
+
     </div>
   );
 }
+
 
 function CustomerManagement({ customers, setCustomers }) {
   const [search, setSearch] = useState("");
@@ -3375,9 +3567,10 @@ const { data, error } = await supabase
           />
         ) : activePage === "Kitchen" ? (
           <KitchenDisplay
-            orders={orders}
-            setOrders={setOrders}
-          />
+  orders={orders}
+  setOrders={setOrders}
+  restaurantId={restaurant.id}
+/>
         ) : activePage === "Customers" ? (
           <CustomerManagement
             customers={customers}

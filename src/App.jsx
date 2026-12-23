@@ -1419,6 +1419,13 @@ function TableManagement({
   const [selectedTable, setSelectedTable] = useState(null);
   const [showTableDetails, setShowTableDetails] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("Cash");
+  // TABLE RESERVATION
+const [showReservationForm, setShowReservationForm] = useState(false);
+const [reservationName, setReservationName] = useState("");
+const [reservationPhone, setReservationPhone] = useState("");
+const [reservationDate, setReservationDate] = useState("");
+const [reservationTime, setReservationTime] = useState("");
+const [savingReservation, setSavingReservation] = useState(false);
 
   // PARCEL STATES
   const [selectedParcel, setSelectedParcel] = useState(null);
@@ -1634,7 +1641,107 @@ function TableManagement({
       )
     );
   };
+// SAVE TABLE RESERVATION
+const saveTableReservation = () => {
+  const cleanName = reservationName.trim();
+  const cleanPhone = reservationPhone.replace(/\D/g, "");
 
+  if (!cleanName || !cleanPhone || !reservationDate || !reservationTime) {
+    alert("Please fill in all reservation details.");
+    return;
+  }
+
+  if (!/^[0-9]{10}$/.test(cleanPhone)) {
+    alert("Please enter a valid 10-digit mobile number.");
+    return;
+  }
+
+  const currentTable = tables.find(
+    (table) => table.id === selectedTable?.id
+  );
+
+  if (!currentTable || currentTable.status !== "Available") {
+    alert("This table is no longer available.");
+    return;
+  }
+
+  const updatedTable = {
+    ...currentTable,
+    status: "Reserved",
+    reservation: {
+      customerName: cleanName,
+      customerPhone: cleanPhone,
+      reservationDate,
+      reservationTime,
+      createdAt: new Date().toISOString(),
+    },
+  };
+
+  setTables((prev) =>
+    prev.map((table) =>
+      table.id === selectedTable.id ? updatedTable : table
+    )
+  );
+
+  setSelectedTable(updatedTable);
+  setShowReservationForm(false);
+  setReservationName("");
+  setReservationPhone("");
+  setReservationDate("");
+  setReservationTime("");
+
+  alert("Table reserved successfully!");
+};
+// MARK RESERVED CUSTOMER AS ARRIVED
+const markReservationArrived = () => {
+  if (!selectedTable) return;
+
+  const updatedTable = {
+    ...selectedTable,
+    status: "Occupied",
+    reservation: {
+      ...selectedTable.reservation,
+      arrivedAt: new Date().toISOString(),
+    },
+  };
+
+  setTables((prev) =>
+    prev.map((table) =>
+      table.id === selectedTable.id ? updatedTable : table
+    )
+  );
+
+  setSelectedTable(updatedTable);
+
+  alert("Customer marked as arrived. Table is now occupied.");
+};
+// CANCEL TABLE RESERVATION
+const cancelTableReservation = () => {
+  if (!selectedTable) return;
+
+  const confirmed = window.confirm(
+    "Are you sure you want to cancel this reservation?"
+  );
+
+  if (!confirmed) return;
+
+  const { reservation, ...tableWithoutReservation } = selectedTable;
+
+  const updatedTable = {
+    ...tableWithoutReservation,
+    status: "Available",
+  };
+
+  setTables((prev) =>
+    prev.map((table) =>
+      table.id === selectedTable.id ? updatedTable : table
+    )
+  );
+
+  setSelectedTable(updatedTable);
+
+  alert("Reservation cancelled. Table is now available.");
+};
   // CONFIRM TABLE PAYMENT
   const confirmTablePayment = async () => {
     if (!selectedTableOrder) {
@@ -2270,12 +2377,108 @@ function TableManagement({
                 ) : (
 
                   <div className="table-empty-order">
-                    <h3>No Active Order</h3>
-                    <p>
-                      No customer order is currently linked to this table.
-                    </p>
-                  </div>
 
+  {selectedTable.status === "Available" && (
+    <>
+      <h3>Table Available</h3>
+      <p>No customer order is currently linked to this table.</p>
+
+      {!showReservationForm && (
+        <button
+          className="primary-button"
+          onClick={() => setShowReservationForm(true)}
+        >
+          Reserve This Table
+        </button>
+      )}
+
+      {showReservationForm && (
+        <div className="table-reservation-form">
+          <h3>New Table Reservation</h3>
+
+          <input
+            type="text"
+            placeholder="Customer Name"
+            value={reservationName}
+            onChange={(e) => setReservationName(e.target.value)}
+          />
+<input
+  type="tel"
+  placeholder="10-digit Mobile Number"
+  value={reservationPhone}
+  maxLength={10}
+  inputMode="numeric"
+  onChange={(e) =>
+    setReservationPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
+  }
+/>
+
+          <label>Reservation Date</label>
+          <input
+            type="date"
+            min={new Date().toLocaleDateString("en-CA")}
+            value={reservationDate}
+            onChange={(e) => setReservationDate(e.target.value)}
+          />
+
+          <label>Reservation Time</label>
+          <input
+            type="time"
+            value={reservationTime}
+            onChange={(e) => setReservationTime(e.target.value)}
+          />
+
+          <button
+            className="primary-button"
+            onClick={saveTableReservation}
+          >
+            Save Reservation
+          </button>
+
+          <button
+            className="secondary-button"
+            onClick={() => setShowReservationForm(false)}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+    </>
+  )}
+
+  {selectedTable.status === "Reserved" && (
+    <>
+      <h3>Table Reserved</h3>
+
+      <p><strong>Customer:</strong> {selectedTable.reservation?.customerName}</p>
+      <p><strong>Mobile:</strong> {selectedTable.reservation?.customerPhone}</p>
+      <p><strong>Date:</strong> {selectedTable.reservation?.reservationDate}</p>
+      <p><strong>Time:</strong> {selectedTable.reservation?.reservationTime}</p>
+
+      <button
+        className="primary-button"
+        onClick={markReservationArrived}
+      >
+        Mark Customer as Arrived
+      </button>
+
+      <button
+        className="secondary-button"
+        onClick={cancelTableReservation}
+      >
+        Cancel Reservation
+      </button>
+    </>
+  )}
+
+  {selectedTable.status === "Occupied" && (
+    <>
+      <h3>No Active Order</h3>
+      <p>This table is occupied. No customer order is currently linked.</p>
+    </>
+  )}
+
+</div>
                 )}
 
                 <button
@@ -2356,14 +2559,10 @@ function TableManagement({
             </div>
 
             {filteredParcelOrders.length === 0 ? (
-
-              <div className="table-empty-order">
-                <h3>No Parcel Orders Found</h3>
-                <p>
-                  Confirm a Parcel order from POS to see it here.
-                </p>
-              </div>
-
+<div className="table-empty-order">
+  <h3>No Parcel Orders</h3>
+  <p>No parcel orders are currently available.</p>
+</div>
             ) : (
 
               <div className="table-card-grid">

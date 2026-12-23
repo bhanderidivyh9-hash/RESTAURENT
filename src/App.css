@@ -3889,3 +3889,118 @@ td {
   letter-spacing: 1.5px;
   font-weight: 700;
 }
+
+/* =====================================
+   TABLE RESERVATION FORM
+===================================== */
+
+.table-reservation-form {
+  width: 100%;
+  max-width: 680px;
+  margin: 25px auto;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+  text-align: left;
+}
+
+.reservation-form-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.reservation-form-heading h3 {
+  margin: 0 0 5px;
+  color: #244b3b;
+  font-size: 21px;
+}
+
+.reservation-form-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.reservation-table-badge {
+  padding: 8px 13px;
+  border-radius: 20px;
+  background: #e8f5ed;
+  color: #28734b;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.reservation-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.reservation-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.reservation-field label {
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reservation-field input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 45px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 14px;
+  outline: none;
+}
+
+.reservation-field input:focus {
+  border-color: #32845c;
+  box-shadow: 0 0 0 3px rgba(50, 132, 92, 0.12);
+}
+
+.reservation-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 25px;
+}
+
+.reservation-form-actions button {
+  min-width: 135px;
+  min-height: 42px;
+}
+
+@media (max-width: 600px) {
+  .table-reservation-form {
+    padding: 17px;
+  }
+
+  .reservation-form-grid {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+
+  .reservation-form-actions {
+    flex-direction: column-reverse;
+  }
+
+  .reservation-form-actions button {
+    width: 100%;
+  }
+}

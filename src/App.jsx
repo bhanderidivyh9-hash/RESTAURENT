@@ -34,15 +34,15 @@ function usePersistentState(key, defaultValue) {
 }
 
 const navigation = [
-  { name: "Dashboard", icon: "▦" },
-  { name: "POS / Orders", icon: "🛒" },
-  { name: "Tables", icon: "▤" },
-  { name: "Menu", icon: "☷" },
-  { name: "Kitchen", icon: "♨" },
-  { name: "Inventory", icon: "📦" },
-  { name: "Staff", icon: "♧" },
-  { name: "Daily Closing", icon: "💰" },
-  { name: "Reports", icon: "▥" },
+  { name: "Dashboard" },
+  { name: "POS / Orders" },
+  { name: "Tables" },
+  { name: "Menu" },
+  { name: "Kitchen" },
+  { name: "Inventory" },
+  { name: "Staff" },
+  { name: "Daily Closing" },
+  { name: "Reports" },
 ];
 
 const weeklySales = [
@@ -1404,13 +1404,14 @@ const timerCritical = minutes >= 30;
 
 
 
-
 function TableManagement({
   tables,
   setTables,
   orders,
   setOrders,
   restaurantId,
+  menuItems,
+  settings,
 }) {
   const [activeTab, setActiveTab] = useState("Table");
   const [tableName, setTableName] = useState("");
@@ -1424,6 +1425,12 @@ function TableManagement({
   const [showParcelDetails, setShowParcelDetails] = useState(false);
   const [parcelFilter, setParcelFilter] = useState("All");
 
+  // ORDER ITEM EDITING
+  const [savingOrderChanges, setSavingOrderChanges] = useState(false);
+  const [orderItemSearch, setOrderItemSearch] = useState("");
+  const [orderItemCategory, setOrderItemCategory] = useState("All");
+
+  // SELECTED TABLE ORDER
   const selectedTableOrder = selectedTable
     ? orders.find(
         (order) =>
@@ -1432,38 +1439,171 @@ function TableManagement({
       )
     : null;
 
-  // INCLUDE NEW PARCEL ORDERS AND OLD TAKEAWAY ORDERS
+  // PARCEL ORDERS
   const parcelOrders = orders.filter(
     (order) =>
       order.orderType === "Parcel" ||
       order.orderType === "Takeaway"
   );
-  // GET INDEPENDENT PARCEL STATUS
-const getParcelStatus = (order) => {
-  if (order.parcelStatus) {
-    return order.parcelStatus;
-  }
 
-  // Old kitchen-completed parcels are still awaiting handover
-  if (order.status === "Completed") {
-    return "Ready";
-  }
+  // GET PARCEL STATUS
+  const getParcelStatus = (order) => {
+    if (order.parcelStatus) {
+      return order.parcelStatus;
+    }
 
-  return order.status || "Pending";
-};
+    if (order.status === "Completed") {
+      return "Ready";
+    }
+
+    return order.status || "Pending";
+  };
+
+  // FILTER PARCEL ORDERS
   const filteredParcelOrders = parcelOrders.filter((order) => {
-  const parcelStatus = getParcelStatus(order);
+    const status = getParcelStatus(order);
 
-  if (parcelFilter === "All") {
-    return parcelStatus !== "Completed";
-  }
+    if (parcelFilter === "All") {
+      return true;
+    }
 
-  return parcelStatus === parcelFilter;
-});
+    return status === parcelFilter;
+  });
 
+  // SELECTED PARCEL ORDER
   const selectedParcelOrder = selectedParcel
     ? orders.find((order) => order.id === selectedParcel.id)
     : null;
+
+  // MENU CATEGORIES
+  const orderItemCategories = [
+    "All",
+    ...new Set(
+      menuItems
+        .filter((item) => item.available)
+        .map((item) => item.category)
+        .filter(Boolean)
+    ),
+  ];
+
+  // FILTER AVAILABLE MENU ITEMS
+  const availableOrderMenuItems = menuItems.filter((item) => {
+    const matchesSearch = item.name
+      .toLowerCase()
+      .includes(orderItemSearch.toLowerCase());
+
+    const matchesCategory =
+      orderItemCategory === "All" ||
+      item.category === orderItemCategory;
+
+    return item.available && matchesSearch && matchesCategory;
+  });
+
+  // SAVE EDITED ORDER ITEMS
+  const saveOrderItemChanges = async (order, updatedItems) => {
+    if (!order || savingOrderChanges) return false;
+
+    setSavingOrderChanges(true);
+
+    try {
+      const subtotal = updatedItems.reduce(
+        (sum, item) =>
+          sum + Number(item.price) * Number(item.quantity),
+        0
+      );
+
+      const gstRate = Number(settings?.gstRate) || 0;
+      const gst = (subtotal * gstRate) / 100;
+
+      const updatedOrder = {
+        ...order,
+        items: updatedItems,
+        subtotal,
+        discount: 0,
+        gst,
+        total: subtotal + gst,
+        itemsUpdatedAt: new Date().toISOString(),
+      };
+
+      const { error } = await supabase
+        .from("orders")
+        .update({
+          order_data: updatedOrder,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", order.id)
+        .eq("restaurant_id", restaurantId);
+
+      if (error) {
+        alert("Could not update order: " + error.message);
+        return false;
+      }
+
+      setOrders((previous) =>
+        previous.map((item) =>
+          item.id === updatedOrder.id ? updatedOrder : item
+        )
+      );
+
+      if (selectedParcel?.id === updatedOrder.id) {
+        setSelectedParcel(updatedOrder);
+      }
+
+      return true;
+    } catch (error) {
+      alert("Order update failed: " + error.message);
+      return false;
+    } finally {
+      setSavingOrderChanges(false);
+    }
+  };
+
+  // CHANGE ORDER ITEM QUANTITY
+  const changeOrderItemQuantity = (order, itemIndex, change) => {
+    if (!order || savingOrderChanges) return;
+
+    const updatedItems = [...(order.items || [])];
+
+    const newQuantity =
+      Number(updatedItems[itemIndex].quantity) + change;
+
+    if (newQuantity <= 0) {
+      updatedItems.splice(itemIndex, 1);
+    } else {
+      updatedItems[itemIndex] = {
+        ...updatedItems[itemIndex],
+        quantity: newQuantity,
+      };
+    }
+
+    saveOrderItemChanges(order, updatedItems);
+  };
+
+  // ADD FOOD ITEM TO EXISTING ORDER
+  const addItemToOrder = async (order, menuItem) => {
+    if (!order || !menuItem || savingOrderChanges) return;
+
+    const updatedItems = [...(order.items || [])];
+
+    const existingIndex = updatedItems.findIndex(
+      (item) => String(item.id) === String(menuItem.id)
+    );
+
+    if (existingIndex >= 0) {
+      updatedItems[existingIndex] = {
+        ...updatedItems[existingIndex],
+        quantity:
+          Number(updatedItems[existingIndex].quantity) + 1,
+      };
+    } else {
+      updatedItems.push({
+        ...menuItem,
+        quantity: 1,
+      });
+    }
+
+    await saveOrderItemChanges(order, updatedItems);
+  };
 
   // ADD NEW TABLE
   const addTable = () => {
@@ -1472,8 +1612,8 @@ const getParcelStatus = (order) => {
       return;
     }
 
-    setTables((prev) => [
-      ...prev,
+    setTables((previous) => [
+      ...previous,
       {
         id: Date.now(),
         name: tableName.trim(),
@@ -1488,8 +1628,8 @@ const getParcelStatus = (order) => {
 
   // UPDATE TABLE STATUS
   const updateStatus = (id, status) => {
-    setTables((prev) =>
-      prev.map((table) =>
+    setTables((previous) =>
+      previous.map((table) =>
         table.id === id ? { ...table, status } : table
       )
     );
@@ -1543,7 +1683,7 @@ const getParcelStatus = (order) => {
     alert("Payment confirmed! Table released.");
   };
 
-  // UPDATE PARCEL ORDER IN SUPABASE AND LOCAL STATE
+  // UPDATE PARCEL ORDER
   const updateParcelOrder = async (updatedOrder) => {
     const { error } = await supabase
       .from("orders")
@@ -1596,40 +1736,41 @@ const getParcelStatus = (order) => {
     }
   };
 
- // MARK PARCEL AS COMPLETED WITHOUT CHANGING KITCHEN STATUS
-const completeParcelOrder = async () => {
-  if (!selectedParcelOrder) {
-    alert("Parcel order not found.");
-    return;
-  }
+  // COMPLETE PARCEL ORDER
+  const completeParcelOrder = async () => {
+    if (!selectedParcelOrder) {
+      alert("Parcel order not found.");
+      return;
+    }
 
-  if (
-    getParcelStatus(selectedParcelOrder) !== "Ready" ||
-    selectedParcelOrder.paymentStatus !== "Paid"
-  ) {
-    alert("Parcel must be Ready and payment must be confirmed.");
-    return;
-  }
+    if (
+      getParcelStatus(selectedParcelOrder) !== "Ready" ||
+      selectedParcelOrder.paymentStatus !== "Paid"
+    ) {
+      alert("Parcel must be Ready and payment must be confirmed.");
+      return;
+    }
 
-  const updatedOrder = {
-    ...selectedParcelOrder,
-    parcelStatus: "Completed",
-    parcelCompletedAt: new Date().toISOString(),
+    const updatedOrder = {
+      ...selectedParcelOrder,
+      parcelStatus: "Completed",
+      parcelCompletedAt: new Date().toISOString(),
+    };
+
+    const success = await updateParcelOrder(updatedOrder);
+
+    if (success) {
+      setShowParcelDetails(false);
+      setSelectedParcel(null);
+      alert("Parcel handover completed successfully!");
+    }
   };
 
-  const success = await updateParcelOrder(updatedOrder);
-
-  if (success) {
-    setShowParcelDetails(false);
-    setSelectedParcel(null);
-    alert("Parcel handover completed successfully!");
-  }
-};
   // DELETE TABLE
   const deleteTable = (id) => {
     if (window.confirm("Are you sure you want to delete this table?")) {
-      setTables((prev) =>
-        prev.filter((table) => table.id !== id)
+      setTables((previous) =>
+        previous.filter((table) => table.id !== id)
       );
     }
   };
@@ -1647,22 +1788,26 @@ const completeParcelOrder = async () => {
     (table) => table.status === "Reserved"
   ).length;
 
- // PARCEL COUNTS
-const parcelPending = parcelOrders.filter(
-  (order) => getParcelStatus(order) === "Pending"
-).length;
+  // PARCEL COUNTS
+  const parcelPending = parcelOrders.filter(
+    (order) => getParcelStatus(order) === "Pending"
+  ).length;
 
-const parcelPreparing = parcelOrders.filter(
-  (order) => getParcelStatus(order) === "Preparing"
-).length;
+  const parcelPreparing = parcelOrders.filter(
+    (order) => getParcelStatus(order) === "Preparing"
+  ).length;
 
-const parcelReady = parcelOrders.filter(
-  (order) => getParcelStatus(order) === "Ready"
-).length;
+  const parcelReady = parcelOrders.filter(
+    (order) => getParcelStatus(order) === "Ready"
+  ).length;
 
-const parcelCompleted = parcelOrders.filter(
-  (order) => getParcelStatus(order) === "Completed"
-).length;
+  const parcelCompleted = parcelOrders.filter(
+    (order) => getParcelStatus(order) === "Completed"
+  ).length;
+
+  // CURRENCY
+  const currencySymbol =
+    currencySymbols?.[settings?.currency] || "₹";
 
   return (
     <div className="table-page">
@@ -1732,36 +1877,6 @@ const parcelCompleted = parcelOrders.filter(
 
           </div>
 
-          {/* ADD NEW TABLE */}
-          <div className="table-add-section">
-            <h3>Add New Table</h3>
-
-            <div className="table-add-form">
-
-              <input
-                placeholder="Enter table name"
-                value={tableName}
-                onChange={(e) => setTableName(e.target.value)}
-              />
-
-              <select
-                value={capacity}
-                onChange={(e) => setCapacity(e.target.value)}
-              >
-                <option value="2">2 Seats</option>
-                <option value="4">4 Seats</option>
-                <option value="6">6 Seats</option>
-                <option value="8">8 Seats</option>
-                <option value="10">10 Seats</option>
-              </select>
-
-              <button onClick={addTable}>
-                + Add Table
-              </button>
-
-            </div>
-          </div>
-
           {/* RESTAURANT TABLE CARDS */}
           <div className="table-list-section">
             <h3>Restaurant Tables</h3>
@@ -1779,6 +1894,8 @@ const parcelCompleted = parcelOrders.filter(
                   onClick={() => {
                     setSelectedTable(table);
                     setShowTableDetails(true);
+                    setOrderItemSearch("");
+                    setOrderItemCategory("All");
                   }}
                 >
 
@@ -1825,7 +1942,6 @@ const parcelCompleted = parcelOrders.filter(
                   </span>
 
                   <span className="restaurant-table-seats">
-
                     <svg
                       viewBox="0 0 24 24"
                       width="19"
@@ -1838,7 +1954,6 @@ const parcelCompleted = parcelOrders.filter(
                     </svg>
 
                     {table.capacity} Seats
-
                   </span>
 
                 </button>
@@ -1853,6 +1968,7 @@ const parcelCompleted = parcelOrders.filter(
 
               <div className="table-popup table-details-panel">
 
+                {/* TABLE HEADER */}
                 <div className="table-details-header">
 
                   <div>
@@ -1877,6 +1993,7 @@ const parcelCompleted = parcelOrders.filter(
 
                 </div>
 
+                {/* TABLE STATUS */}
                 <div className="table-status-row">
                   <span>Table Status</span>
 
@@ -1890,174 +2007,266 @@ const parcelCompleted = parcelOrders.filter(
                 </div>
 
                 {selectedTableOrder ? (
-                  <>
 
-                    {/* CUSTOMER INFORMATION */}
-                    <div className="table-details-section">
+                  <div className="order-editor-layout">
 
-                      <h3>Customer Information</h3>
+                    {/* LEFT PANEL - FOOD MENU */}
+                    <div className="order-editor-menu">
 
-                      <div className="table-customer-card">
+                      <div className="table-add-section">
 
-                        <div>
-                          <span>Customer Name</span>
-                          <strong>
-                            {selectedTableOrder.customerName ||
-                              "Walk-in Customer"}
-                          </strong>
+                        <h3>Food Menu</h3>
+
+                        <input
+                          type="text"
+                          placeholder="Search food items..."
+                          value={orderItemSearch}
+                          onChange={(e) =>
+                            setOrderItemSearch(e.target.value)
+                          }
+                        />
+
+                        <select
+                          value={orderItemCategory}
+                          onChange={(e) =>
+                            setOrderItemCategory(e.target.value)
+                          }
+                        >
+                          {orderItemCategories.map((category) => (
+                            <option key={category} value={category}>
+                              {category}
+                            </option>
+                          ))}
+                        </select>
+
+                        <div className="pos-food-grid">
+
+                          {availableOrderMenuItems.map((item) => (
+                            <button
+                              type="button"
+                              className="pos-food-card"
+                              key={item.id}
+                              onClick={() =>
+                                addItemToOrder(selectedTableOrder, item)
+                              }
+                              disabled={savingOrderChanges}
+                            >
+                              <h3>{item.name}</h3>
+                              <p>{item.category}</p>
+
+                              <strong>
+                                {currencySymbol}{item.price}
+                              </strong>
+
+                              <span>
+                                {savingOrderChanges
+                                  ? "Updating..."
+                                  : "+ Add to order"}
+                              </span>
+                            </button>
+                          ))}
+
+                          {availableOrderMenuItems.length === 0 && (
+                            <p>No available menu items found.</p>
+                          )}
+
                         </div>
-
-                        <div>
-                          <span>Phone Number</span>
-                          <strong>
-                            {selectedTableOrder.customerPhone ||
-                              "Not provided"}
-                          </strong>
-                        </div>
-
                       </div>
+
                     </div>
 
-                    {/* ORDER ITEMS */}
-                    <div className="table-details-section">
+                    {/* RIGHT PANEL - ORDER DETAILS */}
+                    <div className="order-editor-details">
 
-                      <div className="table-section-heading">
-                        <h3>Order Items</h3>
+                      {/* CUSTOMER INFORMATION */}
+                      <div className="table-details-section">
 
-                        <span>
-                          {selectedTableOrder.items?.length || 0} Items
-                        </span>
-                      </div>
-                      <div className="parcel-filter-tabs">
-  {["All", "Pending", "Preparing", "Ready", "Completed"].map(
-    (filter) => (
-      <button
-        key={filter}
-        className={parcelFilter === filter ? "active" : ""}
-        onClick={() => setParcelFilter(filter)}
-      >
-        {filter}
-      </button>
-    )
-  )}
-</div>
+                        <h3>Customer Information</h3>
 
-                      <div className="table-order-list">
+                        <div className="table-customer-card">
 
-                        {selectedTableOrder.items?.map((item, index) => (
-                          <div
-                            className="table-order-item"
-                            key={index}
-                          >
-                            <div>
-                              <strong>{item.name}</strong>
-                              <span>Qty: {item.quantity}</span>
-                            </div>
-
+                          <div>
+                            <span>Customer Name</span>
                             <strong>
-                              ₹{(
-                                Number(item.price) *
-                                Number(item.quantity)
-                              ).toFixed(2)}
+                              {selectedTableOrder.customerName ||
+                                "Walk-in Customer"}
                             </strong>
                           </div>
-                        ))}
 
+                          <div>
+                            <span>Phone Number</span>
+                            <strong>
+                              {selectedTableOrder.customerPhone ||
+                                "Not provided"}
+                            </strong>
+                          </div>
+
+                        </div>
                       </div>
 
-                      <div className="table-kitchen-status">
-                        <span>Kitchen Order Status</span>
-                        <strong>{selectedTableOrder.status}</strong>
-                      </div>
+                      {/* ORDER ITEMS */}
+                      <div className="table-details-section">
 
-                    </div>
+                        <div className="table-section-heading">
+                          <h3>Order Items</h3>
 
-                    {/* BILL SUMMARY */}
-                    <div className="table-details-section table-bill-section">
-
-                      <h3>Bill Summary</h3>
-
-                      <div className="table-bill-row">
-                        <span>Subtotal</span>
-                        <strong>
-                          ₹{Number(
-                            selectedTableOrder.subtotal || 0
-                          ).toFixed(2)}
-                        </strong>
-                      </div>
-
-                      <div className="table-bill-row">
-                        <span>Discount</span>
-                        <strong>
-                          ₹{Number(
-                            selectedTableOrder.discount || 0
-                          ).toFixed(2)}
-                        </strong>
-                      </div>
-
-                      <div className="table-bill-row">
-                        <span>GST</span>
-                        <strong>
-                          ₹{Number(
-                            selectedTableOrder.gst || 0
-                          ).toFixed(2)}
-                        </strong>
-                      </div>
-
-                      <div className="table-bill-total">
-                        <span>Total Amount</span>
-                        <strong>
-                          ₹{Number(
-                            selectedTableOrder.total || 0
-                          ).toFixed(2)}
-                        </strong>
-                      </div>
-
-                    </div>
-
-                    {/* PAYMENT SECTION */}
-                    <div className="table-details-section table-payment-section">
-
-                      {selectedTableOrder.paymentStatus !== "Paid" ? (
-                        <>
-
-                          <h3>Payment</h3>
-
-                          <label>Select Payment Method</label>
-
-                          <select
-                            value={selectedPaymentMethod}
-                            onChange={(e) =>
-                              setSelectedPaymentMethod(e.target.value)
-                            }
-                          >
-                            <option value="Cash">Cash</option>
-                            <option value="UPI">UPI</option>
-                            <option value="Card">Card</option>
-                          </select>
-
-                          <button
-                            className="primary-button"
-                            onClick={confirmTablePayment}
-                          >
-                            Confirm Payment & Release Table
-                          </button>
-
-                        </>
-                      ) : (
-
-                        <div className="table-payment-success">
-                          <strong>Payment Completed</strong>
                           <span>
-                            Method: {selectedTableOrder.paymentMethod}
+                            {selectedTableOrder.items?.length || 0} Items
                           </span>
                         </div>
 
-                      )}
+                        <div className="table-order-list">
+
+                          {selectedTableOrder.items?.map((item, index) => (
+                            <div className="table-order-item" key={index}>
+
+                              <div>
+                                <strong>{item.name}</strong>
+                                <span>
+                                  {currencySymbol}
+                                  {Number(item.price).toFixed(2)} each
+                                </span>
+                              </div>
+
+                              <div style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "10px"
+                              }}>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    changeOrderItemQuantity(
+                                      selectedTableOrder,
+                                      index,
+                                      -1
+                                    )
+                                  }
+                                  disabled={savingOrderChanges}
+                                >
+                                  −
+                                </button>
+
+                                <strong>{item.quantity}</strong>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    changeOrderItemQuantity(
+                                      selectedTableOrder,
+                                      index,
+                                      1
+                                    )
+                                  }
+                                  disabled={savingOrderChanges}
+                                >
+                                  +
+                                </button>
+
+                                <strong>
+                                  {currencySymbol}
+                                  {(
+                                    Number(item.price) *
+                                    Number(item.quantity)
+                                  ).toFixed(2)}
+                                </strong>
+
+                              </div>
+                            </div>
+                          ))}
+
+                          {(!selectedTableOrder.items ||
+                            selectedTableOrder.items.length === 0) && (
+                            <p>No food items in this order.</p>
+                          )}
+
+                        </div>
+
+                        <div className="table-kitchen-status">
+                          <span>Kitchen Order Status</span>
+                          <strong>{selectedTableOrder.status}</strong>
+                        </div>
+
+                      </div>
+
+                      {/* BILL SUMMARY */}
+                      <div className="table-details-section table-bill-section">
+
+                        <h3>Bill Summary</h3>
+
+                        <div className="table-bill-row">
+                          <span>Subtotal</span>
+                          <strong>
+                            {currencySymbol}
+                            {Number(
+                              selectedTableOrder.subtotal || 0
+                            ).toFixed(2)}
+                          </strong>
+                        </div>
+
+                        <div className="table-bill-row">
+                          <span>Discount</span>
+                          <strong>
+                            {currencySymbol}
+                            {Number(
+                              selectedTableOrder.discount || 0
+                            ).toFixed(2)}
+                          </strong>
+                        </div>
+
+                        <div className="table-bill-row">
+                          <span>GST</span>
+                          <strong>
+                            {currencySymbol}
+                            {Number(
+                              selectedTableOrder.gst || 0
+                            ).toFixed(2)}
+                          </strong>
+                        </div>
+
+                        <div className="table-bill-total">
+                          <span>Total Amount</span>
+                          <strong>
+                            {currencySymbol}
+                            {Number(
+                              selectedTableOrder.total || 0
+                            ).toFixed(2)}
+                          </strong>
+                        </div>
+
+                      </div>
+
+                      {/* TABLE PAYMENT */}
+                      <div className="table-details-section table-payment-section">
+
+                        <h3>Payment</h3>
+
+                        <label>Select Payment Method</label>
+
+                        <select
+                          value={selectedPaymentMethod}
+                          onChange={(e) =>
+                            setSelectedPaymentMethod(e.target.value)
+                          }
+                        >
+                          <option value="Cash">Cash</option>
+                          <option value="UPI">UPI</option>
+                          <option value="Card">Card</option>
+                        </select>
+
+                        <button
+                          className="primary-button"
+                          onClick={confirmTablePayment}
+                        >
+                          Confirm Payment & Release Table
+                        </button>
+
+                      </div>
 
                     </div>
+                  </div>
 
-                  </>
                 ) : (
 
                   <div className="table-empty-order">
@@ -2124,6 +2333,7 @@ const parcelCompleted = parcelOrders.filter(
 
           </div>
 
+          {/* PARCEL LIST */}
           <div className="table-list-section">
 
             <div className="table-section-heading">
@@ -2131,10 +2341,24 @@ const parcelCompleted = parcelOrders.filter(
               <span>{parcelCompleted} Completed</span>
             </div>
 
-          {filteredParcelOrders.length === 0 ? (
+            <div className="parcel-filter-tabs">
+              {["All", "Pending", "Preparing", "Ready", "Completed"].map(
+                (filter) => (
+                  <button
+                    key={filter}
+                    className={parcelFilter === filter ? "active" : ""}
+                    onClick={() => setParcelFilter(filter)}
+                  >
+                    {filter}
+                  </button>
+                )
+              )}
+            </div>
+
+            {filteredParcelOrders.length === 0 ? (
 
               <div className="table-empty-order">
-                <h3>No Parcel Orders Yet</h3>
+                <h3>No Parcel Orders Found</h3>
                 <p>
                   Confirm a Parcel order from POS to see it here.
                 </p>
@@ -2144,23 +2368,25 @@ const parcelCompleted = parcelOrders.filter(
 
               <div className="table-card-grid">
 
-               {filteredParcelOrders.map((order) => (
+                {filteredParcelOrders.map((order) => (
                   <button
-                    key={order.displayOrderNumber || order.id}
+                    key={order.id}
                     className={`restaurant-table-card parcel-order-card ${
-  getParcelStatus(order) === "Completed"
-    ? "parcel-completed"
-    : getParcelStatus(order) === "Ready"
-    ? "parcel-ready"
-    : getParcelStatus(order) === "Preparing"
-    ? "parcel-preparing"
-    : "parcel-pending"
-}`}
+                      getParcelStatus(order) === "Completed"
+                        ? "parcel-completed"
+                        : getParcelStatus(order) === "Ready"
+                        ? "parcel-ready"
+                        : getParcelStatus(order) === "Preparing"
+                        ? "parcel-preparing"
+                        : "parcel-pending"
+                    }`}
                     onClick={() => {
                       setSelectedParcel(order);
                       setSelectedPaymentMethod(
                         order.paymentMethod || "Cash"
                       );
+                      setOrderItemSearch("");
+                      setOrderItemCategory("All");
                       setShowParcelDetails(true);
                     }}
                   >
@@ -2178,12 +2404,13 @@ const parcelCompleted = parcelOrders.filter(
                     </span>
 
                     <span className="parcel-card-amount">
-                      ₹{Number(order.total || 0).toFixed(2)}
+                      {currencySymbol}
+                      {Number(order.total || 0).toFixed(2)}
                     </span>
 
                     <span className="parcel-card-status">
-  {getParcelStatus(order)}
-</span>
+                      {getParcelStatus(order)}
+                    </span>
 
                     <span className="parcel-card-payment">
                       Payment: {order.paymentStatus || "Unpaid"}
@@ -2198,7 +2425,9 @@ const parcelCompleted = parcelOrders.filter(
 
           </div>
 
-          {/* PARCEL DETAILS POPUP */}
+          {/* =====================================
+              PARCEL DETAILS POPUP
+          ===================================== */}
           {showParcelDetails && selectedParcelOrder && (
             <div className="table-popup-overlay">
 
@@ -2212,7 +2441,10 @@ const parcelCompleted = parcelOrders.filter(
                       PARCEL ORDER DETAILS
                     </span>
 
-                    <h2>{selectedParcelOrder.id}</h2>
+                    <h2>
+                      {selectedParcelOrder.displayOrderNumber ||
+                        selectedParcelOrder.id}
+                    </h2>
 
                     <p>Parcel Order</p>
                   </div>
@@ -2233,197 +2465,341 @@ const parcelCompleted = parcelOrders.filter(
                 <div className="table-status-row">
                   <span>Kitchen Order Status</span>
 
-                 <span className="table-status-badge">
-  {getParcelStatus(selectedParcelOrder)}
-</span>
+                  <span className="table-status-badge">
+                    {getParcelStatus(selectedParcelOrder)}
+                  </span>
                 </div>
 
-                {/* CUSTOMER INFORMATION */}
-                <div className="table-details-section">
+                {/* TWO COLUMN PARCEL EDITOR */}
+                <div className="order-editor-layout">
 
-                  <h3>Customer Information</h3>
+                  {/* LEFT PANEL - FOOD MENU */}
+                  <div className="order-editor-menu">
 
-                  <div className="table-customer-card">
+                    <div className="table-add-section">
 
-                    <div>
-                      <span>Customer Name</span>
-                      <strong>
-                        {selectedParcelOrder.customerName ||
-                          "Walk-in Customer"}
-                      </strong>
-                    </div>
+                      <h3>Add More Food Items</h3>
 
-                    <div>
-                      <span>Phone Number</span>
-                      <strong>
-                        {selectedParcelOrder.customerPhone ||
-                          "Not provided"}
-                      </strong>
-                    </div>
-
-                  </div>
-                </div>
-
-                {/* ORDER ITEMS */}
-                <div className="table-details-section">
-
-                  <div className="table-section-heading">
-                    <h3>Order Items</h3>
-
-                    <span>
-                      {selectedParcelOrder.items?.length || 0} Items
-                    </span>
-                  </div>
-
-                  <div className="table-order-list">
-
-                    {selectedParcelOrder.items?.map((item, index) => (
-                      <div
-                        className="table-order-item"
-                        key={index}
-                      >
-
-                        <div>
-                          <strong>{item.name}</strong>
-                          <span>Qty: {item.quantity}</span>
-                        </div>
-
-                        <strong>
-                          ₹{(
-                            Number(item.price) *
-                            Number(item.quantity)
-                          ).toFixed(2)}
-                        </strong>
-
-                      </div>
-                    ))}
-
-                  </div>
-
-                </div>
-
-                {/* BILL SUMMARY */}
-                <div className="table-details-section table-bill-section">
-
-                  <h3>Bill Summary</h3>
-
-                  <div className="table-bill-row">
-                    <span>Subtotal</span>
-                    <strong>
-                      ₹{Number(
-                        selectedParcelOrder.subtotal || 0
-                      ).toFixed(2)}
-                    </strong>
-                  </div>
-
-                  <div className="table-bill-row">
-                    <span>Discount</span>
-                    <strong>
-                      ₹{Number(
-                        selectedParcelOrder.discount || 0
-                      ).toFixed(2)}
-                    </strong>
-                  </div>
-
-                  <div className="table-bill-row">
-                    <span>GST</span>
-                    <strong>
-                      ₹{Number(
-                        selectedParcelOrder.gst || 0
-                      ).toFixed(2)}
-                    </strong>
-                  </div>
-
-                  <div className="table-bill-total">
-                    <span>Total Amount</span>
-                    <strong>
-                      ₹{Number(
-                        selectedParcelOrder.total || 0
-                      ).toFixed(2)}
-                    </strong>
-                  </div>
-
-                </div>
-
-                {/* PARCEL PAYMENT */}
-                <div className="table-details-section table-payment-section">
-
-                  {selectedParcelOrder.paymentStatus !== "Paid" ? (
-                    <>
-
-                      <h3>Payment</h3>
-
-                      <label>Select Payment Method</label>
+                      <input
+                        type="text"
+                        placeholder="Search food items..."
+                        value={orderItemSearch}
+                        onChange={(e) =>
+                          setOrderItemSearch(e.target.value)
+                        }
+                      />
 
                       <select
-                        value={selectedPaymentMethod}
+                        value={orderItemCategory}
                         onChange={(e) =>
-                          setSelectedPaymentMethod(e.target.value)
+                          setOrderItemCategory(e.target.value)
                         }
                       >
-                        <option value="Cash">Cash</option>
-                        <option value="UPI">UPI</option>
-                        <option value="Card">Card</option>
+                        {orderItemCategories.map((category) => (
+                          <option key={category} value={category}>
+                            {category}
+                          </option>
+                        ))}
                       </select>
 
-                      <button
-                        className="primary-button"
-                        onClick={confirmParcelPayment}
-                      >
-                        Confirm Parcel Payment
-                      </button>
+                      <div className="pos-food-grid">
 
-                    </>
-                  ) : (
+                        {availableOrderMenuItems.map((item) => (
+                          <button
+                            type="button"
+                            className="pos-food-card"
+                            key={item.id}
+                            onClick={() =>
+                              addItemToOrder(selectedParcelOrder, item)
+                            }
+                            disabled={savingOrderChanges}
+                          >
+                            <h3>{item.name}</h3>
+                            <p>{item.category}</p>
 
-                    <div className="table-payment-success">
-                      <strong>Payment Completed</strong>
-                      <span>
-                        Method: {selectedParcelOrder.paymentMethod}
-                      </span>
+                            <strong>
+                              {currencySymbol}{item.price}
+                            </strong>
+
+                            <span>
+                              {savingOrderChanges
+                                ? "Updating..."
+                                : "+ Add to order"}
+                            </span>
+                          </button>
+                        ))}
+
+                        {availableOrderMenuItems.length === 0 && (
+                          <p>No available menu items found.</p>
+                        )}
+
+                      </div>
+
                     </div>
 
-                  )}
+                  </div>
 
+                  {/* RIGHT PANEL - ORDER DETAILS */}
+                  <div className="order-editor-details">
+
+                    {/* CUSTOMER INFORMATION */}
+                    <div className="table-details-section">
+
+                      <h3>Customer Information</h3>
+
+                      <div className="table-customer-card">
+
+                        <div>
+                          <span>Customer Name</span>
+                          <strong>
+                            {selectedParcelOrder.customerName ||
+                              "Walk-in Customer"}
+                          </strong>
+                        </div>
+
+                        <div>
+                          <span>Phone Number</span>
+                          <strong>
+                            {selectedParcelOrder.customerPhone ||
+                              "Not provided"}
+                          </strong>
+                        </div>
+
+                      </div>
+                    </div>
+
+                    {/* ORDER ITEMS */}
+                    <div className="table-details-section">
+
+                      <div className="table-section-heading">
+                        <h3>Order Items</h3>
+
+                        <span>
+                          {selectedParcelOrder.items?.length || 0} Items
+                        </span>
+                      </div>
+
+                      <div className="table-order-list">
+
+                        {selectedParcelOrder.items?.map((item, index) => (
+                          <div className="table-order-item" key={index}>
+
+                            <div>
+                              <strong>{item.name}</strong>
+                              <span>
+                                {currencySymbol}
+                                {Number(item.price).toFixed(2)} each
+                              </span>
+                            </div>
+
+                            <div style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "10px"
+                            }}>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  changeOrderItemQuantity(
+                                    selectedParcelOrder,
+                                    index,
+                                    -1
+                                  )
+                                }
+                                disabled={savingOrderChanges}
+                              >
+                                −
+                              </button>
+
+                              <strong>{item.quantity}</strong>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  changeOrderItemQuantity(
+                                    selectedParcelOrder,
+                                    index,
+                                    1
+                                  )
+                                }
+                                disabled={savingOrderChanges}
+                              >
+                                +
+                              </button>
+
+                              <strong>
+                                {currencySymbol}
+                                {(
+                                  Number(item.price) *
+                                  Number(item.quantity)
+                                ).toFixed(2)}
+                              </strong>
+
+                            </div>
+
+                          </div>
+                        ))}
+
+                        {(!selectedParcelOrder.items ||
+                          selectedParcelOrder.items.length === 0) && (
+                          <p>No food items in this order.</p>
+                        )}
+
+                      </div>
+
+                      <div className="table-kitchen-status">
+                        <span>Kitchen Order Status</span>
+                        <strong>{selectedParcelOrder.status}</strong>
+                      </div>
+
+                    </div>
+
+                    {/* BILL SUMMARY */}
+                    <div className="table-details-section table-bill-section">
+
+                      <h3>Bill Summary</h3>
+
+                      <div className="table-bill-row">
+                        <span>Subtotal</span>
+                        <strong>
+                          {currencySymbol}
+                          {Number(
+                            selectedParcelOrder.subtotal || 0
+                          ).toFixed(2)}
+                        </strong>
+                      </div>
+
+                      <div className="table-bill-row">
+                        <span>Discount</span>
+                        <strong>
+                          {currencySymbol}
+                          {Number(
+                            selectedParcelOrder.discount || 0
+                          ).toFixed(2)}
+                        </strong>
+                      </div>
+
+                      <div className="table-bill-row">
+                        <span>GST</span>
+                        <strong>
+                          {currencySymbol}
+                          {Number(
+                            selectedParcelOrder.gst || 0
+                          ).toFixed(2)}
+                        </strong>
+                      </div>
+
+                      <div className="table-bill-total">
+                        <span>Total Amount</span>
+                        <strong>
+                          {currencySymbol}
+                          {Number(
+                            selectedParcelOrder.total || 0
+                          ).toFixed(2)}
+                        </strong>
+                      </div>
+
+                    </div>
+
+                    {/* PARCEL PAYMENT */}
+                    <div className="table-details-section table-payment-section">
+
+                      {selectedParcelOrder.paymentStatus !== "Paid" ? (
+                        <>
+
+                          <h3>Payment</h3>
+
+                          <label>Select Payment Method</label>
+
+                          <select
+                            value={selectedPaymentMethod}
+                            onChange={(e) =>
+                              setSelectedPaymentMethod(e.target.value)
+                            }
+                          >
+                            <option value="Cash">Cash</option>
+                            <option value="UPI">UPI</option>
+                            <option value="Card">Card</option>
+                          </select>
+
+                          <button
+                            className="primary-button"
+                            onClick={confirmParcelPayment}
+                          >
+                            Confirm Parcel Payment
+                          </button>
+
+                        </>
+                      ) : (
+
+                        <div className="table-payment-success">
+                          <strong>Payment Completed</strong>
+                          <span>
+                            Method: {selectedParcelOrder.paymentMethod}
+                          </span>
+                        </div>
+
+                      )}
+
+                    </div>
+
+                    {/* COMPLETE PARCEL */}
+                    <div className="table-details-section table-payment-section">
+
+                      {getParcelStatus(selectedParcelOrder) === "Completed" ? (
+
+                        <div className="table-payment-success">
+                          <strong>Parcel Completed ✓</strong>
+                          <span>
+                            This parcel order has been completed.
+                          </span>
+                        </div>
+
+                      ) : getParcelStatus(selectedParcelOrder) === "Ready" &&
+                        selectedParcelOrder.paymentStatus === "Paid" ? (
+
+                        <label className="parcel-completion-checkbox">
+
+                          <input
+                            type="checkbox"
+                            checked={
+                              selectedParcelOrder.parcelStatus === "Completed"
+                            }
+                            onChange={() => {
+                              if (
+                                selectedParcelOrder.parcelStatus !==
+                                "Completed"
+                              ) {
+                                completeParcelOrder();
+                              }
+                            }}
+                          />
+
+                          <strong>Confirm Parcel Completion</strong>
+
+                        </label>
+
+                      ) : (
+
+                        <div className="table-kitchen-status">
+                          <span>Parcel Progress</span>
+
+                          <strong>
+                            {getParcelStatus(selectedParcelOrder) !== "Ready"
+                              ? "Waiting for Kitchen to mark Ready"
+                              : "Waiting for payment confirmation"}
+                          </strong>
+                        </div>
+
+                      )}
+
+                    </div>
+
+                  </div>
                 </div>
-{/* COMPLETE PARCEL CHECKBOX */}
-<div className="table-details-section table-payment-section">
-{getParcelStatus(selectedParcelOrder) === "Completed" ? (
 
-    <div className="table-payment-success">
-      <strong>Parcel Completed ✓</strong>
-      <span>This parcel order has been completed.</span>
-    </div>
-
- ) : getParcelStatus(selectedParcelOrder) === "Ready" &&
-  selectedParcelOrder.paymentStatus === "Paid" ? (
-<label className="parcel-completion-checkbox">
-  <input
-    type="checkbox"
-    checked={selectedParcelOrder.parcelStatus === "Completed"}
-    onChange={() => {
-      if (selectedParcelOrder.parcelStatus !== "Completed") {
-        completeParcelOrder();
-      }
-    }}
-  />
-  <strong>Confirm Parcel Completion</strong>
-</label>
-  ) : (
-
-    <div className="table-kitchen-status">
-      <span>Parcel Progress</span>
-      <strong>
-       {getParcelStatus(selectedParcelOrder) !== "Ready"
-  ? "Waiting for Kitchen to mark Ready"
-  : "Waiting for payment confirmation"}
-      </strong>
-    </div>
-
-  )}
-
-</div>
-
+                {/* CLOSE PARCEL POPUP */}
                 <button
                   className="table-details-close-button"
                   onClick={() => {
@@ -2445,126 +2821,6 @@ const parcelCompleted = parcelOrders.filter(
   );
 }
 
-
-
-
-function CustomerManagement({ customers, setCustomers }) {
-  const [search, setSearch] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [editingId, setEditingId] = useState(null);
-
-  const filteredCustomers = customers.filter((customer) =>
-    `${customer.name} ${customer.phone} ${customer.email}`.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const resetForm = () => {
-    setName("");
-    setPhone("");
-    setEmail("");
-    setEditingId(null);
-  };
-
-  const saveCustomer = () => {
-    if (!name.trim() || !phone.trim()) {
-      alert("Customer name and phone are required.");
-      return;
-    }
-    if (!/^\d{10}$/.test(phone.trim())) {
-      alert("Enter a valid 10-digit phone number.");
-      return;
-    }
-    if (customers.some((customer) => customer.phone === phone.trim() && customer.id !== editingId)) {
-      alert("This phone number already exists.");
-      return;
-    }
-
-    if (editingId !== null) {
-      setCustomers((prev) =>
-        prev.map((customer) =>
-          customer.id === editingId
-            ? { ...customer, name: name.trim(), phone: phone.trim(), email: email.trim() }
-            : customer
-        )
-      );
-    } else {
-      setCustomers((prev) => [
-        ...prev,
-        { id: Date.now(), name: name.trim(), phone: phone.trim(), email: email.trim() },
-      ]);
-    }
-    resetForm();
-  };
-
-  const editCustomer = (customer) => {
-    setEditingId(customer.id);
-    setName(customer.name);
-    setPhone(customer.phone);
-    setEmail(customer.email);
-  };
-
-  const deleteCustomer = (id) => {
-    if (window.confirm("Delete this customer?")) {
-      setCustomers((prev) => prev.filter((customer) => customer.id !== id));
-      if (editingId === id) resetForm();
-    }
-  };
-
-  return (
-    <div className="customer-page">
-      <div className="customer-header">
-        <div><h2>Customer Management</h2><p>Manage your restaurant customer database.</p></div>
-      </div>
-
-      <div className="customer-stats">
-        <div className="customer-stat-card"><span>Total Customers</span><h2>{customers.length}</h2></div>
-      </div>
-
-      <div className="customer-form-section">
-        <h3>{editingId !== null ? "Edit Customer" : "Add New Customer"}</h3>
-        <div className="customer-form">
-          <input placeholder="Customer name *" value={name} onChange={(e) => setName(e.target.value)} />
-          <input
-            placeholder="10-digit phone number *"
-            value={phone}
-            maxLength={10}
-            onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-          />
-          <input type="email" placeholder="Email address (optional)" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <button onClick={saveCustomer}>{editingId !== null ? "Update Customer" : "+ Add Customer"}</button>
-          {editingId !== null && <button className="customer-cancel" onClick={resetForm}>Cancel</button>}
-        </div>
-      </div>
-
-      <div className="customer-list-section">
-        <div className="customer-list-header">
-          <h3>Customer List</h3>
-          <input placeholder="Search name, phone or email..." value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <div className="customer-table-wrapper">
-          <table className="customer-table">
-            <thead><tr><th>Customer</th><th>Phone</th><th>Email</th><th>Actions</th></tr></thead>
-            <tbody>
-              {filteredCustomers.map((customer) => (
-                <tr key={customer.id}>
-                  <td>{customer.name}</td>
-                  <td>{customer.phone}</td>
-                  <td>{customer.email || "—"}</td>
-                  <td>
-                    <button className="customer-edit" onClick={() => editCustomer(customer)}>Edit</button>
-                    <button className="customer-delete" onClick={() => deleteCustomer(customer.id)}>Delete</button>
-                  </td>
-                </tr>
-              ))}
-              {filteredCustomers.length === 0 && <tr><td colSpan="4">No customers found.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function StaffManagement() {
   const [staff, setStaff] = usePersistentState("restaurantStaff", [
@@ -4101,21 +4357,20 @@ const { data, error } = await supabase
         <p className="nav-heading">MAIN MENU</p>
 
         <nav className="navigation">
-          {navigation.map((item) => (
-            <button
-              key={item.name}
-              className={`nav-item ${
-                activePage === item.name ? "active" : ""
-              }`}
-              onClick={() => {
-                setActivePage(item.name);
-                setNotice("");
-              }}
-            >
-              <span className="nav-icon">{item.icon}</span>
-              {item.name}
-            </button>
-          ))}
+         {navigation.map((item) => (
+  <button
+    key={item.name}
+    className={`nav-item ${
+      activePage === item.name ? "active" : ""
+    }`}
+    onClick={() => {
+      setActivePage(item.name);
+      setNotice("");
+    }}
+  >
+    <span className="nav-text">{item.name}</span>
+  </button>
+))}
         </nav>
 
         <div className="sidebar-bottom">
@@ -4128,8 +4383,7 @@ const { data, error } = await supabase
               setNotice("");
             }}
           >
-            <span className="nav-icon">⚙</span>
-            Settings
+          <span className="nav-text">Settings</span>
           </button>
 
           <div className="user-profile">
@@ -4141,8 +4395,7 @@ const { data, error } = await supabase
 </div>
 
 <button className="nav-item" onClick={onLogout}>
-  <span className="nav-icon">↪</span>
-  Logout
+ <span className="nav-text">Logout</span>
 </button>
         </div>
       </aside>
@@ -4451,8 +4704,9 @@ const { data, error } = await supabase
   orders={orders}
   setOrders={setOrders}
   restaurantId={restaurant.id}
+  menuItems={menuItems}
+  settings={settings}
 />
-
         ) : activePage === "Kitchen" ? (
           <KitchenDisplay
   orders={orders}

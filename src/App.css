@@ -4004,3 +4004,32 @@ td {
     width: 100%;
   }
 }
+
+.kitchen-completed-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.kitchen-clear-history-button {
+  padding: 10px 16px;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #dc2626;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kitchen-clear-history-button:hover:not(:disabled) {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.kitchen-clear-history-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

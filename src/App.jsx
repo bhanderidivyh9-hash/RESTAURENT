@@ -849,6 +849,26 @@ function KitchenDisplay({ orders, setOrders, restaurantId }) {
   });
 
   const [soundEnabled, setSoundEnabled] = useState(false);
+
+  // KITCHEN CLEARED COMPLETED HISTORY
+  const [clearedCompletedOrderIds, setClearedCompletedOrderIds] =
+    useState(() => {
+      try {
+        return JSON.parse(
+          localStorage.getItem("kitchenClearedCompletedOrders") || "[]"
+        );
+      } catch {
+        return [];
+      }
+    });
+
+  useEffect(() => {
+    localStorage.setItem(
+      "kitchenClearedCompletedOrders",
+      JSON.stringify(clearedCompletedOrderIds)
+    );
+  }, [clearedCompletedOrderIds]);
+
   // LIVE KITCHEN TIMER
 const [currentTime, setCurrentTime] = useState(Date.now());
 
@@ -1138,15 +1158,35 @@ const reopenOrder = async (orderId) => {
     )
   );
 };
-
   // SEPARATE NEW AND COMPLETED ORDERS
   const newOrders = orders.filter(
     (order) => order.status !== "Completed"
   );
 
   const completedOrders = orders.filter(
-    (order) => order.status === "Completed"
+    (order) =>
+      order.status === "Completed" &&
+      !clearedCompletedOrderIds.includes(String(order.id))
   );
+
+  // CLEAR ONLY KITCHEN COMPLETED HISTORY
+  const clearCompletedHistory = () => {
+    if (completedOrders.length === 0) return;
+
+    const confirmed = window.confirm(
+      "Clear all completed orders from Kitchen Display history? Original orders will remain saved."
+    );
+
+    if (!confirmed) return;
+
+    setClearedCompletedOrderIds((previous) => [
+      ...new Set([
+        ...previous,
+        ...completedOrders.map((order) => String(order.id)),
+      ]),
+    ]);
+  };
+
 
   // RENDER ORDER CARD
   const renderOrder = (order, isCompleted = false) => {
@@ -1377,11 +1417,24 @@ const timerCritical = minutes >= 30;
         </div>
       </div>
 
+     
       {/* COMPLETED ORDERS SECTION */}
       <div className="kitchen-section completed-section">
-        <h2>
-          Completed Orders ({completedOrders.length})
-        </h2>
+
+        <div className="kitchen-completed-header">
+          <h2>
+            Completed Orders ({completedOrders.length})
+          </h2>
+
+          <button
+            type="button"
+            className="kitchen-clear-history-button"
+            onClick={clearCompletedHistory}
+            disabled={completedOrders.length === 0}
+          >
+            Clear Completed History
+          </button>
+        </div>
 
         <div className="kitchen-order-list">
           {completedOrders.length === 0 && (
@@ -1394,7 +1447,9 @@ const timerCritical = minutes >= 30;
             renderOrder(order, true)
           )}
         </div>
+
       </div>
+
 
     </div>
   );
@@ -1633,14 +1688,33 @@ const [savingReservation, setSavingReservation] = useState(false);
     setCapacity("4");
   };
 
-  // UPDATE TABLE STATUS
-  const updateStatus = (id, status) => {
-    setTables((previous) =>
-      previous.map((table) =>
-        table.id === id ? { ...table, status } : table
-      )
+ 
+// UPDATE TABLE STATUS
+const updateStatus = (id, status) => {
+  const currentTable = tables.find(
+    (table) => table.id === id
+  );
+
+  // PREVENT MANAGER FROM MANUALLY OCCUPYING A RESERVED TABLE
+  if (
+    currentTable?.status === "Reserved" &&
+    status === "Occupied"
+  ) {
+    alert(
+      "A reserved table can only become occupied after the customer's QR order is confirmed."
     );
-  };
+    return;
+  }
+
+  setTables((previous) =>
+    previous.map((table) =>
+      table.id === id
+        ? { ...table, status }
+        : table
+    )
+  );
+};
+
 // SAVE TABLE RESERVATION
 const saveTableReservation = () => {
   const cleanName = reservationName.trim();
@@ -1692,29 +1766,7 @@ const saveTableReservation = () => {
 
   alert("Table reserved successfully!");
 };
-// MARK RESERVED CUSTOMER AS ARRIVED
-const markReservationArrived = () => {
-  if (!selectedTable) return;
 
-  const updatedTable = {
-    ...selectedTable,
-    status: "Occupied",
-    reservation: {
-      ...selectedTable.reservation,
-      arrivedAt: new Date().toISOString(),
-    },
-  };
-
-  setTables((prev) =>
-    prev.map((table) =>
-      table.id === selectedTable.id ? updatedTable : table
-    )
-  );
-
-  setSelectedTable(updatedTable);
-
-  alert("Customer marked as arrived. Table is now occupied.");
-};
 // CANCEL TABLE RESERVATION
 const cancelTableReservation = () => {
   if (!selectedTable) return;
@@ -1740,8 +1792,16 @@ const cancelTableReservation = () => {
 
   setSelectedTable(updatedTable);
 
+  // CLEAR OLD RESERVATION FORM DATA
+  setReservationName("");
+  setReservationPhone("");
+  setReservationDate("");
+  setReservationTime("");
+  setShowReservationForm(false);
+
   alert("Reservation cancelled. Table is now available.");
 };
+
   // CONFIRM TABLE PAYMENT
   const confirmTablePayment = async () => {
     if (!selectedTableOrder) {
@@ -2393,90 +2453,160 @@ const cancelTableReservation = () => {
       )}
 
       {showReservationForm && (
-        <div className="table-reservation-form">
-          <h3>New Table Reservation</h3>
+       
+<div className="table-reservation-form">
 
-          <input
-            type="text"
-            placeholder="Customer Name"
-            value={reservationName}
-            onChange={(e) => setReservationName(e.target.value)}
-          />
-<input
-  type="tel"
-  placeholder="10-digit Mobile Number"
-  value={reservationPhone}
-  maxLength={10}
-  inputMode="numeric"
-  onChange={(e) =>
-    setReservationPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
-  }
-/>
+  <div className="reservation-form-heading">
+    <div>
+      <h3>New Table Reservation</h3>
+      <p>Enter customer and booking details</p>
+    </div>
 
-          <label>Reservation Date</label>
-          <input
-            type="date"
-            min={new Date().toLocaleDateString("en-CA")}
-            value={reservationDate}
-            onChange={(e) => setReservationDate(e.target.value)}
-          />
+    <span className="reservation-table-badge">
+      {selectedTable.name}
+    </span>
+  </div>
 
-          <label>Reservation Time</label>
-          <input
-            type="time"
-            value={reservationTime}
-            onChange={(e) => setReservationTime(e.target.value)}
-          />
+  <div className="reservation-form-grid">
 
-          <button
-            className="primary-button"
-            onClick={saveTableReservation}
-          >
-            Save Reservation
-          </button>
+    <div className="reservation-field">
+      <label>Customer Name</label>
+      <input
+        type="text"
+        placeholder="Enter customer name"
+        value={reservationName}
+        onChange={(e) => setReservationName(e.target.value)}
+      />
+    </div>
 
-          <button
-            className="secondary-button"
-            onClick={() => setShowReservationForm(false)}
-          >
-            Cancel
-          </button>
-        </div>
+    <div className="reservation-field">
+      <label>Mobile Number</label>
+      <input
+        type="tel"
+        placeholder="10-digit mobile number"
+        value={reservationPhone}
+        maxLength={10}
+        inputMode="numeric"
+        onChange={(e) =>
+          setReservationPhone(
+            e.target.value.replace(/\D/g, "").slice(0, 10)
+          )
+        }
+      />
+    </div>
+
+    <div className="reservation-field">
+      <label>Reservation Date</label>
+      <input
+        type="date"
+        min={new Date().toLocaleDateString("en-CA")}
+        value={reservationDate}
+        onChange={(e) => setReservationDate(e.target.value)}
+      />
+    </div>
+
+    <div className="reservation-field">
+      <label>Reservation Time</label>
+      <input
+        type="time"
+        value={reservationTime}
+        onChange={(e) => setReservationTime(e.target.value)}
+      />
+    </div>
+
+  </div>
+
+  <div className="reservation-form-actions">
+    <button
+      className="secondary-button"
+      onClick={() => setShowReservationForm(false)}
+    >
+      Cancel
+    </button>
+
+    <button
+      className="primary-button"
+      onClick={saveTableReservation}
+    >
+      Save Reservation
+    </button>
+  </div>
+
+</div>
+
       )}
     </>
   )}
 
-  {selectedTable.status === "Reserved" && (
-    <>
-      <h3>Table Reserved</h3>
+ 
+{selectedTable.status === "Reserved" && (
+  <>
+    <h3>Table Reserved</h3>
 
-      <p><strong>Customer:</strong> {selectedTable.reservation?.customerName}</p>
-      <p><strong>Mobile:</strong> {selectedTable.reservation?.customerPhone}</p>
-      <p><strong>Date:</strong> {selectedTable.reservation?.reservationDate}</p>
-      <p><strong>Time:</strong> {selectedTable.reservation?.reservationTime}</p>
+    <p>
+      <strong>Customer:</strong>{" "}
+      {selectedTable.reservation?.customerName}
+    </p>
 
-      <button
-        className="primary-button"
-        onClick={markReservationArrived}
-      >
-        Mark Customer as Arrived
-      </button>
+    <p>
+      <strong>Mobile:</strong>{" "}
+      {selectedTable.reservation?.customerPhone}
+    </p>
 
-      <button
-        className="secondary-button"
-        onClick={cancelTableReservation}
-      >
-        Cancel Reservation
-      </button>
-    </>
-  )}
+    <p>
+      <strong>Date:</strong>{" "}
+      {selectedTable.reservation?.reservationDate}
+    </p>
 
-  {selectedTable.status === "Occupied" && (
-    <>
-      <h3>No Active Order</h3>
-      <p>This table is occupied. No customer order is currently linked.</p>
-    </>
-  )}
+    <p>
+      <strong>Time:</strong>{" "}
+      {selectedTable.reservation?.reservationTime}
+    </p>
+
+    <p>
+      <strong>Status:</strong> Waiting for customer QR order
+    </p>
+
+    <button
+      className="secondary-button"
+      onClick={cancelTableReservation}
+    >
+      Cancel Reservation
+    </button>
+  </>
+)}
+
+
+
+{selectedTable.status === "Occupied" && !selectedTableOrder && (
+  <>
+    <h3>Table Occupied</h3>
+
+    <p>
+      No active order is currently linked to this table.
+    </p>
+
+    <button
+      className="secondary-button"
+      onClick={() => {
+        const confirmed = window.confirm(
+          "Release this table and make it available?"
+        );
+
+        if (!confirmed) return;
+
+        updateStatus(selectedTable.id, "Available");
+
+        setSelectedTable({
+          ...selectedTable,
+          status: "Available",
+        });
+      }}
+    >
+      Release Table
+    </button>
+  </>
+)}
 
 </div>
                 )}

@@ -340,6 +340,7 @@ function POSBilling({
 }) {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [orderInstructions, setOrderInstructions] = useState("");
   const [cart, setCart] = useState([]);
   const [selectedTable, setSelectedTable] = useState("");
   const [search, setSearch] = useState("");
@@ -538,7 +539,8 @@ const total = subtotal + gst;
       customerId,
       customerName: cleanName,
       customerPhone: cleanPhone,
-
+      // CUSTOMER ORDER INSTRUCTIONS
+orderInstructions: orderInstructions.trim(),
       items: [...cart],
 
       orderType: orderType,
@@ -610,6 +612,7 @@ total,
     // CLEAR BILLING FIELDS
     setCart([]);
     setSelectedTable("");
+    setOrderInstructions("");
     setCustomerName("");
     setCustomerPhone("");
   };
@@ -734,6 +737,25 @@ total,
               maxLength={10}
             />
 
+          </div>
+          
+          {/* ORDER INSTRUCTIONS */}
+          <div className="pos-order-instructions">
+            <h3>Order Instructions</h3>
+
+            <textarea
+              placeholder="Example: Less spicy, no onion, extra crispy..."
+              value={orderInstructions}
+              onChange={(e) =>
+                setOrderInstructions(e.target.value)
+              }
+              rows={3}
+              maxLength={500}
+            />
+
+            <small>
+              Special instructions for the entire order.
+            </small>
           </div>
 
           {/* CART ITEMS */}
@@ -1266,12 +1288,20 @@ const timerCritical = minutes >= 30;
 </div>
 
         {order.tableName && (
-          <p className="kitchen-table-number">
-            <strong>Table:</strong> {order.tableName}
-          </p>
-        )}
+  <p className="kitchen-table-number">
+    <strong>Table:</strong> {order.tableName}
+  </p>
+)}
 
-        <hr />
+{/* CUSTOMER ORDER INSTRUCTIONS */}
+{order.orderInstructions?.trim() && (
+  <div className="kitchen-order-instructions">
+    <strong>Customer Instructions</strong>
+    <p>{order.orderInstructions}</p>
+  </div>
+)}
+
+<hr />
 
         {items.map((item, index) => {
           const itemKey = String(item.id ?? index);
@@ -1521,16 +1551,21 @@ const [savingReservation, setSavingReservation] = useState(false);
     return order.status || "Pending";
   };
 
-  // FILTER PARCEL ORDERS
-  const filteredParcelOrders = parcelOrders.filter((order) => {
-    const status = getParcelStatus(order);
+ // FILTER PARCEL ORDERS
+const filteredParcelOrders = parcelOrders.filter((order) => {
+  const status = getParcelStatus(order);
 
-    if (parcelFilter === "All") {
-      return true;
-    }
+  // HIDE PARCELS ALREADY HANDED TO CUSTOMERS
+  if (status === "Completed") {
+    return false;
+  }
 
-    return status === parcelFilter;
-  });
+  if (parcelFilter === "All") {
+    return true;
+  }
+
+  return status === parcelFilter;
+});
 
   // SELECTED PARCEL ORDER
   const selectedParcelOrder = selectedParcel
@@ -2270,7 +2305,15 @@ const cancelTableReservation = () => {
 
                         </div>
                       </div>
-
+                      {/* CUSTOMER ORDER INSTRUCTIONS */}
+{selectedTableOrder.orderInstructions?.trim() && (
+  <div className="table-details-section">
+    <h3>Customer Instructions</h3>
+    <p className="order-instructions-text">
+      {selectedTableOrder.orderInstructions}
+    </p>
+  </div>
+)}
                       {/* ORDER ITEMS */}
                       <div className="table-details-section">
 
@@ -2567,12 +2610,25 @@ const cancelTableReservation = () => {
       <strong>Status:</strong> Waiting for customer QR order
     </p>
 
-    <button
-      className="secondary-button"
-      onClick={cancelTableReservation}
-    >
-      Cancel Reservation
-    </button>
+   <button
+  type="button"
+  className="cancel-reservation-icon"
+  onClick={cancelTableReservation}
+  title="Cancel Reservation"
+  aria-label="Cancel Reservation"
+>
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+</button>
   </>
 )}
 
@@ -4365,19 +4421,23 @@ useEffect(() => {
     cancelled = true;
   };
 }, [restaurant.id]);
+
 // LOAD RESTAURANT ORDERS FROM SUPABASE
 useEffect(() => {
+  if (!restaurant?.id) return;
+
   let cancelled = false;
 
   async function loadOrders() {
     setOrdersLoading(true);
     setOrdersError("");
-const { data, error } = await supabase
-  .from("orders")
-  .select("id, order_data")
-  .eq("restaurant_id", restaurant.id)
-  .order("created_at", { ascending: false })
-  .limit(100);
+
+    const { data, error } = await supabase
+      .from("orders")
+      .select("id, order_data")
+      .eq("restaurant_id", restaurant.id)
+      .order("created_at", { ascending: false })
+      .limit(100);
 
     if (cancelled) return;
 
@@ -4402,7 +4462,8 @@ const { data, error } = await supabase
   return () => {
     cancelled = true;
   };
-}, [restaurant.id]);
+}, [restaurant?.id]);
+
 (
     "restaurantOrders",
     []

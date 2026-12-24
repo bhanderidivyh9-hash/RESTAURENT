@@ -38,6 +38,7 @@ export default function AuthGate({ Dashboard }) {
   useEffect(() => {
     if (!session) {
       setRestaurant(null);
+      setAccountLoading(false);
       return;
     }
 
@@ -47,41 +48,21 @@ export default function AuthGate({ Dashboard }) {
       setAccountLoading(true);
       setError("");
 
-      const { data: membership, error: membershipError } =
-        await supabase
-          .from("restaurant_members")
-          .select("restaurant_id")
-          .eq("user_id", session.user.id)
-          .limit(1)
-          .maybeSingle();
+      const { data, error } = await supabase
+        .from("restaurant_members")
+        .select("restaurant_id, restaurant:restaurants(id, name)")
+        .eq("user_id", session.user.id)
+        .limit(1)
+        .maybeSingle();
 
       if (cancelled) return;
 
-      if (membershipError) {
-        setError(membershipError.message);
-        setAccountLoading(false);
-        return;
-      }
-
-      if (!membership) {
+      if (error) {
+        console.error("Failed to load restaurant:", error);
+        setError(error.message);
         setRestaurant(null);
-        setAccountLoading(false);
-        return;
-      }
-
-      const { data: restaurantData, error: restaurantError } =
-        await supabase
-          .from("restaurants")
-          .select("id, name")
-          .eq("id", membership.restaurant_id)
-          .maybeSingle();
-
-      if (cancelled) return;
-
-      if (restaurantError) {
-        setError(restaurantError.message);
       } else {
-        setRestaurant(restaurantData);
+        setRestaurant(data?.restaurant || null);
       }
 
       setAccountLoading(false);
@@ -93,6 +74,7 @@ export default function AuthGate({ Dashboard }) {
       cancelled = true;
     };
   }, [session, refreshKey]);
+
 
   // Login or register an owner account
   async function handleAuthentication(event) {

@@ -4118,3 +4118,36 @@ td {
   color: #64748b;
   font-size: 12px;
 }
+/* SETTINGS MENU MANAGEMENT */
+.settings-menu-management {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.settings-menu-management h4 {
+  margin: 0 0 6px;
+  color: #1e293b;
+}
+
+.settings-menu-management p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.settings-page .menu-management {
+  margin-top: 18px;
+}
+
+@media (max-width: 600px) {
+  .settings-menu-management {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

@@ -37,7 +37,6 @@ const navigation = [
   { name: "Dashboard" },
   { name: "POS / Orders" },
   { name: "Tables" },
-  { name: "Menu" },
   { name: "Kitchen" },
   { name: "Inventory" },
   { name: "Staff" },
@@ -3872,10 +3871,15 @@ function DailySalesClosing({ orders, settings }) {
 }
 
 
-function SettingsManagement({ settings, setSettings }) {
+function SettingsManagement({
+  settings,
+  setSettings,
+  menuItems,
+  setMenuItems,
+}) {
   const [saved, setSaved] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
-
+  const [showMenuManager, setShowMenuManager] = useState(false);
   const [backupHistory, setBackupHistory] = useState(() => {
     try {
       const history = JSON.parse(
@@ -4261,7 +4265,38 @@ function SettingsManagement({ settings, setSettings }) {
         </div>
       </section>
 
-      {/* BACKUP AND RESTORE */}
+{/* MENU MANAGEMENT */}
+<section className="panel">
+  <div className="panel-heading">
+    <div>
+      <h3>Menu Management</h3>
+      <p>Manage your restaurant food items and categories.</p>
+    </div>
+  </div>
+
+  <div className="settings-menu-management">
+    <div>
+      <h4>Food Menu</h4>
+      <p>Add, edit, delete and manage food availability.</p>
+    </div>
+<button
+  className="primary-button"
+  onClick={() => setShowMenuManager(!showMenuManager)}
+>
+  {showMenuManager ? "Close Menu Manager" : "Manage Menu"}
+</button>
+  </div>
+</section>
+
+{/* MENU MANAGEMENT EDITOR */}
+{showMenuManager && (
+  <MenuManagement
+    items={menuItems}
+    setItems={setMenuItems}
+  />
+)}
+
+{/* BACKUP AND RESTORE */}
       <div className="backup-section">
 
         <div className="backup-heading">
@@ -5118,10 +5153,12 @@ useEffect(() => {
         ) : activePage === "Reports" ? (
           <Reports orders={orders} />
         ) : activePage === "Settings" ? (
-          <SettingsManagement
-            settings={settings}
-            setSettings={setSettings}
-          />
+         <SettingsManagement
+  settings={settings}
+  setSettings={setSettings}
+  menuItems={menuItems}
+  setMenuItems={setMenuItems}
+/>
         ) : (
           <section className="panel coming-soon">
             <div className="coming-icon">🚀</div>

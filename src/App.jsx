@@ -716,6 +716,8 @@ total,
             <h3>Customer Details</h3>
 
             <input
+              id="customerName"
+              name="customerName"
               type="text"
               placeholder="Enter Customer Name"
               value={customerName}

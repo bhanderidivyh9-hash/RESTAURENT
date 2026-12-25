@@ -3540,50 +3540,61 @@ td {
   gap: 12px;
 }
 
-/* FINAL TABLE & PARCEL UI POLISH */.table-details-panel {
-  width: 100%;
-  max-width: 620px;
-  max-height: 90vh;
-  overflow-y: auto;
-  background: #ffffff;
-  border-radius: 22px;
-  padding: 26px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
-  width: min(1250px, 96vw);
-  max-width: 1250px;
-  max-height: 92vh;
-  overflow-y: auto;
-  width: min(1450px, 97vw);
-  max-width: 1450px;
-  max-height: 94vh;
-  overflow-y: auto;
-  padding: 30px;
-  border-radius: 22px;
-  background: #ffffff;
-  box-shadow: 0 25px 80px rgba(15, 23, 42, 0.20);
-  scrollbar-width: thin;
-  scrollbar-color: #b8cfc1 #f5f8f6;
+/* MINIMAL TEXT-ONLY TABLE & PARCEL TABS */
+
+.table-page-tabs {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  width: fit-content;
+  padding: 0;
+  margin: 0 0 22px;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
-.order-editor-menu,
-.order-editor-details {
-  min-width: 0;
+.table-tab-card {
+  width: auto !important;
+  min-width: 0 !important;
+  min-height: 34px !important;
+  height: 34px;
+  padding: 0 2px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: #64748b;
+  box-shadow: none !important;
 }
 
-.table-order-item,
-.pos-food-card {
-  overflow-wrap: anywhere;
+.table-tab-card .tab-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
 }
 
-.table-payment-section button:disabled,
-.pos-food-card:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.table-tab-card .tab-subtitle,
+.table-tab-card .tab-icon {
+  display: none !important;
 }
 
+.table-tab-card.active {
+  color: #4169e1 !important;
+  border-bottom: 2px solid #4169e1 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.table-tab-card:hover:not(.active) {
+  color: #274690;
+}
 /* =====================================
    PARCEL FILTER BUTTONS - PREMIUM STYLE
-===================================== */.parcel-filter-tabs {
+===================================== */
+.parcel-filter-tabs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -4149,5 +4160,272 @@ td {
   .settings-menu-management {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+/* SETTINGS TABLE MANAGEMENT */
+
+.settings-table-manager {
+  margin-top: 22px;
+  padding: 20px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.settings-table-manager h4 {
+  margin: 0 0 18px;
+  color: #1e293b;
+  font-size: 16px;
+}
+
+.settings-table-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.settings-table-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+}
+
+.settings-table-item > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.settings-table-item strong {
+  color: #1e293b;
+  font-size: 14px;
+}
+
+.settings-table-item span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.settings-table-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .settings-table-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings-table-actions {
+    width: 100%;
+  }
+}
+
+/* TABLE SETTINGS FORM */
+
+.settings-table-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 24px;
+  margin-top: 20px;
+}
+
+.settings-table-submit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 1px;
+}
+
+.settings-table-submit .primary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.add-table-plus {
+  font-size: 21px;
+  line-height: 1;
+}
+
+/* EDIT ICON */
+
+.settings-icon-button {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: #166534;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.settings-icon-button:hover {
+  background: #e8f5ec;
+  color: #14532d;
+}
+
+.settings-icon-button svg {
+  display: block;
+}
+
+.settings-table-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 750px) {
+  .settings-table-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .settings-table-submit {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 500px) {
+  .settings-table-form {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-table-submit {
+    grid-column: auto;
+  }
+}
+.settings-cancel-button {
+  height: 44px;
+  padding: 0 22px;
+  border: 1px solid #d1d5db;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.settings-cancel-button:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #1e293b;
+}
+/* ROYAL BLUE RESTAURANT TABLE DESIGN */
+
+.restaurant-table-card {
+  color: #4169e1 !important;
+}
+
+.restaurant-table-card .table-icon {
+  color: #4169e1 !important;
+}
+
+.restaurant-table-card .restaurant-table-number {
+  color: #274690 !important;
+}
+
+.restaurant-table-card .restaurant-table-seats {
+  color: #4169e1 !important;
+}
+
+.restaurant-table-card.selected {
+  background: #eef3ff !important;
+  border-color: #4169e1 !important;
+  box-shadow: 0 0 0 2px rgba(65, 105, 225, 0.12);
+}
+/* ROYAL BLUE TABLE & PARCEL TABS */
+
+.table-page-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-bottom: 28px;
+}
+
+.table-tab-card {
+  min-height: 175px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 22px;
+  border: 1px solid #dbe4f5;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #274690;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.table-tab-card:hover {
+  background: #f0f4ff;
+  border-color: #4169e1;
+  transform: translateY(-3px);
+  box-shadow: 0 8px 22px rgba(65, 105, 225, 0.10);
+}
+
+/* SAME ACTIVE COLOR FOR BOTH TABS */
+
+.table-tab-card.active,
+.table-tab-card.active.table-active,
+.table-tab-card.active.parcel-active {
+  background: linear-gradient(135deg, #274690, #4169e1);
+  border-color: #4169e1;
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(65, 105, 225, 0.22);
+}
+
+.table-tab-card .tab-icon {
+  font-size: 36px;
+  line-height: 1.3;
+}
+
+.table-tab-card .tab-title {
+  color: inherit;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.table-tab-card .tab-subtitle {
+  color: inherit;
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+@media (max-width: 600px) {
+  .table-page-tabs {
+    gap: 12px;
+  }
+
+  .table-tab-card {
+    min-height: 135px;
+    padding: 15px 8px;
+    border-radius: 15px;
+  }
+
+  .table-tab-card .tab-icon {
+    font-size: 29px;
+  }
+
+  .table-tab-card .tab-title {
+    font-size: 16px;
   }
 }

@@ -2022,7 +2022,6 @@ const cancelTableReservation = () => {
           }`}
           onClick={() => setActiveTab("Table")}
         >
-          <span className="tab-icon">🍽️</span>
           <span className="tab-title">TABLE</span>
           <span className="tab-subtitle">Dine In</span>
         </button>
@@ -2033,7 +2032,6 @@ const cancelTableReservation = () => {
           }`}
           onClick={() => setActiveTab("Parcel")}
         >
-          <span className="tab-icon">📦</span>
           <span className="tab-title">PARCEL</span>
           <span className="tab-subtitle">Parcel Orders</span>
         </button>
@@ -2119,22 +2117,23 @@ const cancelTableReservation = () => {
                       strokeWidth="6"
                       strokeLinecap="round"
                     />
+                       {/* LEFT CHAIR */}
+<path
+  d="M12 28 L17 62 H36 M17 62 L12 82 M36 62 L36 82"
+  stroke="currentColor"
+  strokeWidth="5"
+  strokeLinecap="round"
+  strokeLinejoin="round"
+/>
 
-                    <path
-                      d="M19 28 L24 62 L42 62 M24 62 L19 82 M42 62 L42 82"
-                      stroke="currentColor"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-
-                    <path
-                      d="M101 28 L96 62 L78 62 M96 62 L101 82 M78 62 L78 82"
-                      stroke="currentColor"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
+{/* RIGHT CHAIR */}
+<path
+  d="M108 28 L103 62 H84 M103 62 L108 82 M84 62 L84 82"
+  stroke="currentColor"
+  strokeWidth="5"
+  strokeLinecap="round"
+  strokeLinejoin="round"
+/>
 
                   </svg>
 
@@ -2560,12 +2559,16 @@ const cancelTableReservation = () => {
 
   <div className="reservation-form-actions">
     <button
-      className="secondary-button"
-      onClick={() => setShowReservationForm(false)}
-    >
-      Cancel
-    </button>
-
+  type="button"
+  className="settings-cancel-button"
+  onClick={() => {
+    setEditingTableId(null);
+    setTableName("");
+    setTableCapacity(4);
+  }}
+>
+  Cancel
+</button>
     <button
       className="primary-button"
       onClick={saveTableReservation}
@@ -3876,10 +3879,16 @@ function SettingsManagement({
   setSettings,
   menuItems,
   setMenuItems,
+  tables,
+  setTables,
 }) {
   const [saved, setSaved] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
   const [showMenuManager, setShowMenuManager] = useState(false);
+  const [showTableManager, setShowTableManager] = useState(false);
+const [editingTableId, setEditingTableId] = useState(null);
+const [tableName, setTableName] = useState("");
+const [tableCapacity, setTableCapacity] = useState(4);
   const [backupHistory, setBackupHistory] = useState(() => {
     try {
       const history = JSON.parse(
@@ -3898,7 +3907,90 @@ function SettingsManagement({
     !lastBackup ||
     Date.now() - new Date(lastBackup.date).getTime() >
       7 * 24 * 60 * 60 * 1000;
+    const addTable = () => {
+  const name = tableName.trim();
 
+  if (!name) {
+    alert("Please enter a table name.");
+    return;
+  }
+
+  if (!Number.isInteger(Number(tableCapacity)) || Number(tableCapacity) < 1) {
+    alert("Please enter a valid seat capacity.");
+    return;
+  }
+
+  if (tables.some((table) => table.name.toLowerCase() === name.toLowerCase())) {
+    alert("This table name already exists.");
+    return;
+  }
+
+  setTables((prev) => [
+    ...prev,
+    {
+      id: Date.now(),
+      name,
+      capacity: Number(tableCapacity),
+      status: "Available",
+    },
+  ]);
+
+  setTableName("");
+  setTableCapacity(4);
+};
+
+const startEditTable = (table) => {
+  setEditingTableId(table.id);
+  setTableName(table.name);
+  setTableCapacity(table.capacity);
+};
+
+const saveTableEdit = () => {
+  const name = tableName.trim();
+
+  if (!name || !Number.isInteger(Number(tableCapacity)) || Number(tableCapacity) < 1) {
+    alert("Enter a valid table name and seat capacity.");
+    return;
+  }
+
+  if (
+    tables.some(
+      (table) =>
+        table.id !== editingTableId &&
+        table.name.toLowerCase() === name.toLowerCase()
+    )
+  ) {
+    alert("This table name already exists.");
+    return;
+  }
+
+  setTables((prev) =>
+    prev.map((table) =>
+      table.id === editingTableId
+        ? { ...table, name, capacity: Number(tableCapacity) }
+        : table
+    )
+  );
+
+  setEditingTableId(null);
+  setTableName("");
+  setTableCapacity(4);
+};
+
+const deleteTable = (id) => {
+  const table = tables.find((item) => item.id === id);
+
+  if (!table) return;
+
+  if (table.status !== "Available") {
+    alert("Only Available tables can be deleted. Resolve the active reservation or order first.");
+    return;
+  }
+
+  if (!window.confirm(`Delete ${table.name}?`)) return;
+
+  setTables((prev) => prev.filter((item) => item.id !== id));
+};
   const updateSetting = (field, value) => {
     setSettings((prev) => ({
       ...prev,
@@ -4295,6 +4387,127 @@ function SettingsManagement({
     setItems={setMenuItems}
   />
 )}
+
+{/* TABLE MANAGEMENT */}
+<section className="panel">
+  <div className="panel-heading">
+    <div>
+      <h3>Table Management</h3>
+      <p>Add tables and manage their seating capacity.</p>
+    </div>
+  </div>
+
+  <div className="settings-menu-management">
+    <div>
+      <h4>Restaurant Tables</h4>
+      <p>{tables.length} tables configured</p>
+    </div>
+
+    <button
+      className="primary-button"
+      onClick={() => setShowTableManager(!showTableManager)}
+    >
+      {showTableManager ? "Close Table Manager" : "Manage Tables"}
+    </button>
+  </div>
+
+  {showTableManager && (
+    <div className="settings-table-manager">
+      <h4>{editingTableId ? "Edit Table" : "Add New Table"}</h4>
+
+      <div className="settings-table-form">
+        <div className="form-field">
+          <label>Table Name / Number</label>
+          <input
+            value={tableName}
+            onChange={(e) => setTableName(e.target.value)}
+            placeholder="Example: Table 10"
+          />
+        </div>
+
+        <div className="form-field">
+          <label>Number of Seats</label>
+          <input
+            type="number"
+            min="1"
+            value={tableCapacity}
+            onChange={(e) => setTableCapacity(e.target.value)}
+          />
+        </div>
+
+        <div className="settings-table-submit">
+          <button
+            className="primary-button"
+            onClick={editingTableId ? saveTableEdit : addTable}
+          >
+            <span className="add-table-plus">＋</span>
+            {editingTableId ? "Save Changes" : "Add Table"}
+          </button>
+
+          {editingTableId && (
+          <button
+  type="button"
+  className="settings-cancel-button"
+  onClick={() => {
+    setEditingTableId(null);
+    setTableName("");
+    setTableCapacity(4);
+  }}
+>
+  Cancel
+</button>
+          )}
+        </div>
+      </div>
+
+      <div className="settings-table-list">
+        {tables.map((table) => (
+          <div className="settings-table-item" key={table.id}>
+            <div>
+              <strong>{table.name}</strong>
+              <span>{table.capacity} Seats · {table.status}</span>
+            </div>
+
+            <div className="settings-table-actions">
+              <button
+                type="button"
+                className="settings-icon-button"
+                title="Edit table"
+                aria-label={`Edit ${table.name}`}
+                onClick={() => startEditTable(table)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="19"
+                  height="19"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                </svg>
+              </button>
+
+              <button
+                className="reset-btn"
+                onClick={() => deleteTable(table.id)}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        ))}
+
+        {tables.length === 0 && (
+          <p>No tables added yet. Add your first table above.</p>
+        )}
+      </div>
+    </div>
+  )}
+</section>
 
 {/* BACKUP AND RESTORE */}
       <div className="backup-section">
@@ -5153,11 +5366,13 @@ useEffect(() => {
         ) : activePage === "Reports" ? (
           <Reports orders={orders} />
         ) : activePage === "Settings" ? (
-         <SettingsManagement
+      <SettingsManagement
   settings={settings}
   setSettings={setSettings}
   menuItems={menuItems}
   setMenuItems={setMenuItems}
+  tables={tables}
+  setTables={setTables}
 />
         ) : (
           <section className="panel coming-soon">

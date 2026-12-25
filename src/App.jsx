@@ -92,10 +92,12 @@ function MenuManagement({ items, setItems }) {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [searchItem, setSearchItem] = useState("");
+  const [imageError, setImageError] = useState("");
   const [form, setForm] = useState({
     name: "",
     category: "Main Course",
     price: "",
+    image: "",
   });
 
   const categories = [
@@ -116,18 +118,71 @@ function MenuManagement({ items, setItems }) {
 
   const openAddForm = () => {
     setEditingId(null);
-    setForm({ name: "", category: "Main Course", price: "" });
+    setImageError("");
+    setForm({ name: "", category: "Main Course", price: "", image: "" });
     setShowForm(true);
   };
 
   const openEditForm = (item) => {
     setEditingId(item.id);
+    setImageError("");
     setForm({
       name: item.name,
       category: item.category,
       price: String(item.price),
+      image: item.image || item.imageUrl || "",
     });
     setShowForm(true);
+  };
+
+  // Resize and compress uploads so menu photos remain practical to store.
+  const handleImageChange = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setImageError("Please select an image file.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setImageError("Choose an image smaller than 10 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    setImageError("");
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      const image = new Image();
+
+      image.onload = () => {
+        const maxDimension = 900;
+        const scale = Math.min(
+          1,
+          maxDimension / Math.max(image.width, image.height)
+        );
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+        setForm((previous) => ({
+          ...previous,
+          image: canvas.toDataURL("image/jpeg", 0.78),
+        }));
+      };
+
+      image.onerror = () => setImageError("This image could not be opened. Try another file.");
+      image.src = reader.result;
+    };
+
+    reader.onerror = () => setImageError("Unable to read this image. Please try again.");
+    reader.readAsDataURL(file);
   };
 
   const handleSubmit = (event) => {
@@ -143,7 +198,13 @@ function MenuManagement({ items, setItems }) {
       setItems((previous) =>
         previous.map((item) =>
           item.id === editingId
-            ? { ...item, name: form.name.trim(), category: form.category, price }
+            ? {
+                ...item,
+                name: form.name.trim(),
+                category: form.category,
+                price,
+                image: form.image,
+              }
             : item
         )
       );
@@ -155,6 +216,7 @@ function MenuManagement({ items, setItems }) {
           name: form.name.trim(),
           category: form.category,
           price,
+          image: form.image,
           available: true,
         },
       ]);
@@ -162,6 +224,7 @@ function MenuManagement({ items, setItems }) {
 
     setShowForm(false);
     setEditingId(null);
+    setImageError("");
   };
 
   const deleteItem = (id) => {
@@ -212,55 +275,99 @@ function MenuManagement({ items, setItems }) {
             <button
               className="text-button"
               type="button"
-              onClick={() => setShowForm(false)}
+              onClick={() => {
+                setShowForm(false);
+                setImageError("");
+              }}
             >
               ✕ Close
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="menu-form">
-            <div className="form-field">
-              <label>Food Name</label>
-              <input
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. Paneer Tikka"
-                required
-              />
+          <form onSubmit={handleSubmit} className="menu-form menu-form-with-image">
+            <div className="menu-image-upload-field">
+              <label className="menu-image-label">Food Item Photo</label>
+              <div className="menu-image-upload-box">
+                {form.image ? (
+                  <img className="menu-image-preview" src={form.image} alt="Food item preview" />
+                ) : (
+                  <div className="menu-image-placeholder">
+                    <span>＋</span>
+                    <strong>Upload food photo</strong>
+                    <small>JPG, PNG or WEBP · Max 10 MB</small>
+                  </div>
+                )}
+                <input
+                  className="menu-image-file-input"
+                  type="file"
+                  accept="image/*"
+                  aria-label="Upload food item photo"
+                  onChange={handleImageChange}
+                />
+              </div>
+              {form.image && (
+                <button
+                  type="button"
+                  className="menu-remove-image"
+                  onClick={() => setForm((previous) => ({ ...previous, image: "" }))}
+                >
+                  Remove photo
+                </button>
+              )}
+              {imageError && <small className="menu-image-error">{imageError}</small>}
             </div>
 
-            <div className="form-field">
-              <label>Category</label>
-              <select
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-              >
-                {categories.map((category) => (
-                  <option key={category} value={category}>{category}</option>
-                ))}
-              </select>
-            </div>
+            <div className="menu-form-fields">
+              <div className="form-field">
+                <label>Food Name</label>
+                <input
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="e.g. Paneer Tikka"
+                  required
+                />
+              </div>
 
-            <div className="form-field">
-              <label>Price (₹)</label>
-              <input
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={form.price}
-                onChange={(e) => setForm({ ...form, price: e.target.value })}
-                placeholder="Enter price"
-                required
-              />
-            </div>
+              <div className="form-field">
+                <label>Category</label>
+                <select
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                >
+                  {categories.map((category) => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="form-actions">
-              <button type="button" className="cancel-button" onClick={() => setShowForm(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="primary-button">
-                {editingId !== null ? "Update Item" : "Save Food Item"}
-              </button>
+              <div className="form-field">
+                <label>Price (₹)</label>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={form.price}
+                  onChange={(e) => setForm({ ...form, price: e.target.value })}
+                  placeholder="Enter price"
+                  required
+                />
+              </div>
+
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="cancel-button"
+                  onClick={() => {
+                    setShowForm(false);
+                    setImageError("");
+                  }}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="primary-button">
+                  {editingId !== null ? "Update Item" : "Save Food Item"}
+                </button>
+              </div>
             </div>
           </form>
         </section>
@@ -270,7 +377,7 @@ function MenuManagement({ items, setItems }) {
         <div className="panel-heading">
           <div>
             <h3>All Food Items</h3>
-            <p>Manage your restaurant menu.</p>
+            <p>Manage your restaurant menu and individual food photos.</p>
           </div>
           <div className="menu-search">
             <input
@@ -282,7 +389,7 @@ function MenuManagement({ items, setItems }) {
         </div>
 
         <div className="table-scroll">
-          <table>
+          <table className="menu-management-table">
             <thead>
               <tr>
                 <th>FOOD ITEM</th>
@@ -295,9 +402,18 @@ function MenuManagement({ items, setItems }) {
             <tbody>
               {filteredItems.map((item) => (
                 <tr key={item.id}>
-                  <td><strong>{item.name}</strong></td>
+                  <td>
+                    <div className="menu-table-food">
+                      {item.image || item.imageUrl ? (
+                        <img src={item.image || item.imageUrl} alt={item.name} />
+                      ) : (
+                        <div className="menu-table-food-placeholder">🍽️</div>
+                      )}
+                      <strong>{item.name}</strong>
+                    </div>
+                  </td>
                   <td>{item.category}</td>
-                  <td>₹{item.price.toLocaleString("en-IN")}</td>
+                  <td>₹{Number(item.price).toLocaleString("en-IN")}</td>
                   <td>
                     <button
                       className={`status ${item.available ? "completed" : "pending"} availability-button`}
@@ -326,6 +442,57 @@ function MenuManagement({ items, setItems }) {
 }
 
 
+// Shared menu card used anywhere staff can add a food item to an order.
+const menuCategoryImages = {
+  "Main Course": "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=900&q=85",
+  Rice: "https://images.unsplash.com/photo-1563379091339-03246963d51a?auto=format&fit=crop&w=900&q=85",
+  "South Indian": "https://images.unsplash.com/photo-1589301760014-d929f3979dbc?auto=format&fit=crop&w=900&q=85",
+  Beverages: "https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?auto=format&fit=crop&w=900&q=85",
+  "Fast Food": "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=900&q=85",
+  Desserts: "https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=900&q=85",
+  Starters: "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85",
+};
+
+function MenuItemCard({ item, currencySymbol, onAdd, disabled = false, actionLabel = "+ Add to order" }) {
+  const imageUrl =
+    item.imageUrl ||
+    item.image ||
+    menuCategoryImages[item.category] ||
+    "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=85";
+
+  return (
+    <button
+      type="button"
+      className="pos-food-card"
+      onClick={onAdd}
+      disabled={disabled}
+      aria-label={`Add ${item.name} to order`}
+    >
+      <span className="pos-food-image-wrap">
+        <img
+          className="pos-food-image"
+          src={imageUrl}
+          alt={item.name}
+          loading="lazy"
+          onError={(event) => {
+            event.currentTarget.onerror = null;
+            event.currentTarget.src =
+              "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=85";
+          }}
+        />
+        <span className="pos-food-category">{item.category}</span>
+      </span>
+
+      <span className="pos-food-content">
+        <span className="pos-food-name">{item.name}</span>
+        <span className="pos-food-bottom">
+          <strong>{currencySymbol}{Number(item.price).toLocaleString("en-IN")}</strong>
+          <span className="pos-food-add">{disabled ? "Updating..." : actionLabel}</span>
+        </span>
+      </span>
+    </button>
+  );
+}
 
 function POSBilling({
   restaurantId,
@@ -640,20 +807,12 @@ total,
           <div className="pos-food-grid">
 
             {availableItems.map((item) => (
-              <button
-                className="pos-food-card"
+              <MenuItemCard
                 key={item.id}
-                onClick={() => addToCart(item)}
-              >
-                <h3>{item.name}</h3>
-                <p>{item.category}</p>
-
-                <strong>
-                  {symbol}{item.price}
-                </strong>
-
-                <span>+ Add to order</span>
-              </button>
+                item={item}
+                currencySymbol={symbol}
+                onAdd={() => addToCart(item)}
+              />
             ))}
 
             {availableItems.length === 0 && (
@@ -2245,28 +2404,13 @@ const cancelTableReservation = () => {
                         <div className="pos-food-grid">
 
                           {availableOrderMenuItems.map((item) => (
-                            <button
-                              type="button"
-                              className="pos-food-card"
+                            <MenuItemCard
                               key={item.id}
-                              onClick={() =>
-                                addItemToOrder(selectedTableOrder, item)
-                              }
+                              item={item}
+                              currencySymbol={currencySymbol}
+                              onAdd={() => addItemToOrder(selectedTableOrder, item)}
                               disabled={savingOrderChanges}
-                            >
-                              <h3>{item.name}</h3>
-                              <p>{item.category}</p>
-
-                              <strong>
-                                {currencySymbol}{item.price}
-                              </strong>
-
-                              <span>
-                                {savingOrderChanges
-                                  ? "Updating..."
-                                  : "+ Add to order"}
-                              </span>
-                            </button>
+                            />
                           ))}
 
                           {availableOrderMenuItems.length === 0 && (
@@ -2895,28 +3039,13 @@ const cancelTableReservation = () => {
                       <div className="pos-food-grid">
 
                         {availableOrderMenuItems.map((item) => (
-                          <button
-                            type="button"
-                            className="pos-food-card"
+                          <MenuItemCard
                             key={item.id}
-                            onClick={() =>
-                              addItemToOrder(selectedParcelOrder, item)
-                            }
+                            item={item}
+                            currencySymbol={currencySymbol}
+                            onAdd={() => addItemToOrder(selectedParcelOrder, item)}
                             disabled={savingOrderChanges}
-                          >
-                            <h3>{item.name}</h3>
-                            <p>{item.category}</p>
-
-                            <strong>
-                              {currencySymbol}{item.price}
-                            </strong>
-
-                            <span>
-                              {savingOrderChanges
-                                ? "Updating..."
-                                : "+ Add to order"}
-                            </span>
-                          </button>
+                          />
                         ))}
 
                         {availableOrderMenuItems.length === 0 && (

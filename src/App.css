@@ -4618,3 +4618,541 @@ td {
     max-width: 100% !important;
   }
 }
+
+
+
+/* SHARED IMAGE-BASED MENU ITEM CARDS
+   Used by POS billing, table order editing and parcel order editing. */
+.pos-food-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 16px;
+}
+
+.pos-food-card {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  text-align: left;
+  color: #1e293b;
+  background: #ffffff;
+  border: 1px solid #e7ece8;
+  border-radius: 15px;
+  box-shadow: 0 3px 12px rgba(25, 55, 42, 0.045);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.pos-food-card:hover:not(:disabled) {
+  transform: translateY(-3px);
+  border-color: #79b69a;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(31, 88, 63, 0.12);
+}
+
+.pos-food-card:focus-visible {
+  outline: 3px solid rgba(57, 134, 103, 0.25);
+  outline-offset: 3px;
+}
+
+.pos-food-image-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 138px;
+  overflow: hidden;
+  background: #edf3ee;
+}
+
+.pos-food-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.pos-food-card:hover:not(:disabled) .pos-food-image {
+  transform: scale(1.045);
+}
+
+.pos-food-card .pos-food-category {
+  margin: 0;
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  padding: 5px 9px;
+  border-radius: 20px;
+  color: #24543e;
+  background: rgba(255, 255, 255, 0.93);
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pos-food-card .pos-food-content {
+  margin: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 13px;
+  padding: 13px;
+}
+
+.pos-food-card .pos-food-name {
+  margin: 0;
+  display: -webkit-box;
+  min-height: 38px;
+  overflow: hidden;
+  color: #1c3026;
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+   line-clamp: 2;
+}
+
+.pos-food-card .pos-food-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.pos-food-bottom strong {
+  display: block;
+  margin: 0;
+  color: #1d6848;
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pos-food-card .pos-food-add {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 9px;
+  border-radius: 8px;
+  color: #ffffff;
+  background: #287b55;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.pos-food-card:disabled {
+  opacity: 0.58;
+  cursor: wait;
+  transform: none;
+}
+
+.order-editor-menu .pos-food-card {
+  min-height: 0;
+  padding: 0;
+  align-items: stretch;
+  gap: 0;
+}
+
+.order-editor-menu .pos-food-image-wrap {
+  height: 118px;
+}
+
+.order-editor-menu .pos-food-content {
+  padding: 11px;
+}
+
+.order-editor-menu .pos-food-name {
+  font-size: 13px;
+}
+
+.order-editor-menu .pos-food-bottom strong {
+  font-size: 15px;
+}
+
+.order-editor-menu .pos-food-add {
+  font-size: 9px;
+  padding: 6px 7px;
+}
+
+@media (min-width: 1450px) {
+  .pos-menu .pos-food-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .pos-food-grid,
+  .order-editor-menu .pos-food-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .pos-food-image-wrap {
+    height: 112px;
+  }
+
+  .pos-food-content {
+    padding: 10px;
+  }
+
+  .pos-food-name {
+    font-size: 12px;
+  }
+
+  .pos-food-bottom strong {
+    font-size: 14px;
+  }
+
+  .pos-food-add {
+    padding: 6px 7px;
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 360px) {
+  .pos-food-grid,
+  .order-editor-menu .pos-food-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+
+/* MENU CARD FIX: THREE COLUMNS, COMPLETE BUTTON LABELS, CLEAN SCROLLING */
+.order-editor-menu .pos-food-grid,
+.pos-menu .pos-food-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  align-items: stretch;
+  gap: 12px !important;
+  max-height: 610px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 3px 8px 16px 3px !important;
+  box-sizing: border-box;
+  scrollbar-gutter: stable;
+}
+
+.order-editor-menu .pos-food-card,
+.pos-menu .pos-food-card {
+  min-width: 0;
+  width: 100%;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0 !important;
+  box-sizing: border-box;
+}
+
+.order-editor-menu .pos-food-image-wrap,
+.pos-menu .pos-food-image-wrap {
+  height: 100px;
+  min-height: 100px;
+  flex: 0 0 100px;
+}
+
+.order-editor-menu .pos-food-content,
+.pos-menu .pos-food-content {
+  min-width: 0;
+  min-height: 105px;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 10px !important;
+  box-sizing: border-box;
+}
+
+.order-editor-menu .pos-food-name,
+.pos-menu .pos-food-name {
+  display: -webkit-box;
+  min-height: 34px;
+  margin: 0 !important;
+  overflow: hidden;
+  color: #1c3026 !important;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+   line-clamp: 2;
+}
+
+.order-editor-menu .pos-food-bottom,
+.pos-menu .pos-food-bottom {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: auto 0 0 !important;
+}
+
+.order-editor-menu .pos-food-bottom strong,
+.pos-menu .pos-food-bottom strong {
+  display: block;
+  margin: 0 !important;
+  color: #1d6848 !important;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.order-editor-menu .pos-food-card .pos-food-add,
+.pos-menu .pos-food-card .pos-food-add {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  margin: 0 !important;
+  padding: 6px 8px !important;
+  border-radius: 8px;
+  color: #ffffff !important;
+  background: #287b55 !important;
+  font-size: 10px !important;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.order-editor-menu .pos-food-card .pos-food-content,
+.order-editor-menu .pos-food-card .pos-food-name,
+.order-editor-menu .pos-food-card .pos-food-bottom,
+.order-editor-menu .pos-food-card .pos-food-add,
+.pos-menu .pos-food-card .pos-food-content,
+.pos-menu .pos-food-card .pos-food-name,
+.pos-menu .pos-food-card .pos-food-bottom,
+.pos-menu .pos-food-card .pos-food-add {
+  color: inherit;
+}
+
+.order-editor-menu .pos-food-card .pos-food-add,
+.pos-menu .pos-food-card .pos-food-add {
+  color: #fff !important;
+}
+
+.order-editor-menu .pos-food-card:disabled .pos-food-add,
+.pos-menu .pos-food-card:disabled .pos-food-add {
+  background: #7d9d8c !important;
+}
+
+@media (max-width: 900px) {
+  .order-editor-menu .pos-food-grid,
+  .pos-menu .pos-food-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .order-editor-menu .pos-food-grid,
+  .pos-menu .pos-food-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 9px !important;
+  }
+
+  .order-editor-menu .pos-food-image-wrap,
+  .pos-menu .pos-food-image-wrap {
+    height: 92px;
+    min-height: 92px;
+    flex-basis: 92px;
+  }
+
+  .order-editor-menu .pos-food-content,
+  .pos-menu .pos-food-content {
+    padding: 9px !important;
+  }
+
+  .order-editor-menu .pos-food-bottom,
+  .pos-menu .pos-food-bottom {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 350px) {
+  .order-editor-menu .pos-food-grid,
+  .pos-menu .pos-food-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+
+
+/* MENU MANAGEMENT: PER-ITEM PHOTO UPLOAD AND PREVIEW */
+.menu-form-with-image {
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.menu-image-upload-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.menu-image-label {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.menu-image-upload-box {
+  position: relative;
+  display: flex;
+  min-height: 190px;
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed #b9cfc2;
+  border-radius: 13px;
+  background: #f7faf8;
+  cursor: pointer;
+}
+
+.menu-image-upload-box:hover {
+  border-color: #398667;
+  background: #f0f7f2;
+}
+
+.menu-image-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 18px;
+  color: #64748b;
+  text-align: center;
+  pointer-events: none;
+}
+
+.menu-image-placeholder > span {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 50%;
+  color: #287b55;
+  background: #e3f1e8;
+  font-size: 26px;
+}
+
+.menu-image-placeholder strong {
+  color: #294b3a;
+  font-size: 13px;
+}
+
+.menu-image-placeholder small {
+  font-size: 11px;
+}
+
+.menu-image-preview {
+  display: block;
+  width: 100%;
+  height: 190px;
+  object-fit: cover;
+}
+
+.menu-image-file-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.menu-remove-image {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  color: #c24141;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.menu-image-error {
+  color: #c24141;
+  font-size: 11px;
+}
+
+.menu-form-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px;
+  min-width: 0;
+}
+
+.menu-form-fields .form-actions {
+  grid-column: 1 / -1;
+}
+
+.menu-management-table .menu-table-food {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 190px;
+}
+
+.menu-table-food img,
+.menu-table-food-placeholder {
+  display: grid;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #eef4ef;
+  object-fit: cover;
+}
+
+.menu-table-food-placeholder {
+  font-size: 21px;
+}
+
+.menu-table-food strong {
+  color: #243b30;
+}
+
+@media (max-width: 750px) {
+  .menu-form-with-image {
+    grid-template-columns: 1fr;
+  }
+
+  .menu-image-upload-box {
+    min-height: 170px;
+  }
+
+  .menu-image-preview {
+    height: 170px;
+  }
+}
+
+@media (max-width: 520px) {
+  .menu-form-fields {
+    grid-template-columns: 1fr;
+  }
+}
+

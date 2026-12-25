@@ -2032,6 +2032,7 @@ const cancelTableReservation = () => {
           }`}
           onClick={() => setActiveTab("Parcel")}
         >
+
           <span className="tab-title">PARCEL</span>
           <span className="tab-subtitle">Parcel Orders</span>
         </button>
@@ -5046,7 +5047,15 @@ useEffect(() => {
           </div>
 
           <div className="topbar-actions">
-           
+            <div className="search-box">
+              <span>⌕</span>
+              <input
+                placeholder="Search orders..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
             <button
               className="notification-button"
               title="Notifications"

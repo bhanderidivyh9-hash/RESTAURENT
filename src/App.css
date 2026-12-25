@@ -4429,3 +4429,192 @@ td {
     font-size: 16px;
   }
 }
+/* TABLE AND PARCEL POPUP - SCROLL AND SPACING FIX */
+
+.table-popup-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding: 20px !important;
+  box-sizing: border-box !important;
+}
+
+.table-popup-overlay .table-popup {
+  max-height: calc(100vh - 40px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  flex-shrink: 0 !important;
+  margin: auto 0 !important;
+  overscroll-behavior: contain;
+}
+
+/* REDUCE GAP BETWEEN FOOD MENU AND ORDER DETAILS */
+.order-editor-layout {
+  gap: 14px !important;
+  margin-top: 12px !important;
+}
+
+/* REDUCE GAP BETWEEN ORDER SECTIONS */
+.order-editor-details {
+  gap: 10px !important;
+}
+
+.order-editor-details .table-details-section {
+  padding: 14px !important;
+}
+
+/* KEEP POPUP CONTENT COMPACT */
+.table-details-section {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+/* TABLE AND PARCEL POPUP - VISUAL RESTORE */
+
+.table-popup-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 99999 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 24px !important;
+  overflow: hidden !important;
+  background: rgba(15, 30, 22, 0.65) !important;
+  backdrop-filter: blur(5px) !important;
+  -webkit-backdrop-filter: blur(5px) !important;
+  box-sizing: border-box !important;
+}
+
+/* MAIN POPUP */
+.table-popup-overlay .table-popup.table-details-panel {
+  width: 100% !important;
+  max-width: 1200px !important;
+  max-height: 90vh !important;
+  margin: 0 auto !important;
+  padding: 26px !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  background: #ffffff !important;
+  border: 1px solid #e5ece7 !important;
+  border-radius: 20px !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.22) !important;
+  box-sizing: border-box !important;
+  overscroll-behavior: contain;
+}
+
+/* COMPACT TWO-COLUMN LAYOUT */
+.table-popup .order-editor-layout {
+  gap: 16px !important;
+  margin-top: 16px !important;
+  align-items: start !important;
+}
+
+/* FOOD MENU PANEL */
+.table-popup .order-editor-menu {
+  padding: 18px !important;
+  border-radius: 15px !important;
+}
+
+/* ORDER DETAILS PANEL */
+.table-popup .order-editor-details {
+  gap: 10px !important;
+}
+
+.table-popup .order-editor-details .table-details-section {
+  padding: 15px !important;
+  margin: 0 !important;
+  border-radius: 13px !important;
+}
+
+/* CLEAN SCROLLBAR */
+.table-popup::-webkit-scrollbar {
+  width: 8px;
+}
+
+.table-popup::-webkit-scrollbar-thumb {
+  background: #cbd8cf;
+  border-radius: 10px;
+}
+
+.table-popup::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* SMALLER SCREENS */
+@media (max-width: 750px) {
+  .table-popup-overlay {
+    padding: 10px !important;
+  }
+
+  .table-popup-overlay .table-popup.table-details-panel {
+    max-height: 95vh !important;
+    padding: 16px !important;
+  }
+
+  .table-popup .order-editor-layout {
+    grid-template-columns: 1fr !important;
+  }
+}
+/* KEEP OCCUPIED TABLE RED, EVEN WHEN SELECTED */
+
+.restaurant-table-card.occupied,
+.restaurant-table-card.occupied.selected {
+  background: #fdeaea !important;
+  border: 2px solid #e7aaaa !important;
+  color: #bd4141 !important;
+}
+
+.restaurant-table-card.occupied .table-icon,
+.restaurant-table-card.occupied .restaurant-table-number,
+.restaurant-table-card.occupied .restaurant-table-seats {
+  color: #bd4141 !important;
+}
+
+/* RESERVED TABLE STAYS YELLOW */
+
+.restaurant-table-card.reserved,
+.restaurant-table-card.reserved.selected {
+  background: #fff5dc !important;
+  border: 2px solid #e9d9a9 !important;
+}
+/* MEDIUM WIDTH FOR TABLE AND PARCEL POPUPS */
+
+.table-popup-overlay .table-popup.table-details-panel {
+  width: 92% !important;
+  max-width: 1050px !important;
+  max-height: 88vh !important;
+}
+
+/* MEDIUM FOOD MENU IMAGES / ICONS */
+
+.table-popup .order-editor-food-info img,
+.table-popup .order-editor-food-placeholder {
+  width: 46px !important;
+  height: 46px !important;
+  min-width: 46px !important;
+  border-radius: 9px !important;
+}
+
+.table-popup .order-editor-food-placeholder {
+  font-size: 20px !important;
+}
+
+/* KEEP FOOD MENU CARDS COMPACT */
+
+.table-popup .order-editor-food-item {
+  padding: 9px !important;
+  gap: 10px !important;
+}
+
+/* RESPONSIVE WIDTH */
+
+@media (max-width: 750px) {
+  .table-popup-overlay .table-popup.table-details-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}

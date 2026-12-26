@@ -1,0 +1,381 @@
+
+.customer-page {
+  min-height: 100vh;
+  background: #f8faf8;
+  color: #202820;
+  font-family: Arial, sans-serif;
+  padding-bottom: 30px;
+}
+
+.customer-header {
+  background: #ffffff;
+  border-bottom: 1px solid #e9eee9;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.customer-header-inner {
+  max-width: 1150px;
+  margin: auto;
+  padding: 15px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.customer-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.customer-brand-icon {
+  width: 44px;
+  height: 44px;
+  background: #e9f3e9;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+}
+
+.customer-brand h2 {
+  font-size: 17px;
+  margin: 0 0 4px;
+}
+
+.customer-brand span {
+  font-size: 12px;
+  color: #879187;
+}
+
+.customer-table-badge {
+  background: #edf5ed;
+  color: #326c3b;
+  border-radius: 10px;
+  padding: 9px 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.customer-table-badge span {
+  font-size: 10px;
+}
+
+.customer-table-badge strong {
+  font-size: 14px;
+}
+
+.customer-welcome {
+  max-width: 1100px;
+  margin: 35px auto 25px;
+  padding: 30px;
+  background: #eaf3e9;
+  border-radius: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.customer-eyebrow {
+  color: #47794c;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.customer-welcome h1 {
+  font-size: clamp(25px, 4vw, 38px);
+  margin: 12px 0;
+  max-width: 600px;
+}
+
+.customer-welcome p {
+  color: #687568;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.customer-welcome-icon {
+  font-size: 75px;
+  margin-right: 25px;
+}
+
+.customer-menu-controls,
+.customer-food-section {
+  max-width: 1100px;
+  margin: auto;
+  padding: 0 5px;
+}
+
+.customer-search {
+  height: 49px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 15px;
+  background: #ffffff;
+  border: 1px solid #e5eae5;
+  border-radius: 12px;
+}
+
+.customer-search span {
+  font-size: 25px;
+  color: #899589;
+}
+
+.customer-search input {
+  flex: 1;
+  border: none;
+  outline: none;
+  font-size: 14px;
+  background: transparent;
+  min-width: 0;
+}
+
+.customer-search button {
+  border: none;
+  background: none;
+  font-size: 23px;
+  cursor: pointer;
+  color: #777;
+}
+
+.customer-categories {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 18px 0 22px;
+  scrollbar-width: thin;
+}
+
+.customer-category {
+  flex-shrink: 0;
+  padding: 10px 18px;
+  border: 1px solid #e2e9e2;
+  border-radius: 30px;
+  background: #ffffff;
+  color: #586258;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.customer-category.active {
+  background: #285d32;
+  color: #ffffff;
+  border-color: #285d32;
+}
+
+.customer-section-heading {
+  margin: 8px 0 20px;
+}
+
+.customer-section-heading h2 {
+  font-size: 22px;
+  margin: 0 0 5px;
+}
+
+.customer-section-heading p {
+  color: #899289;
+  font-size: 13px;
+}
+
+.customer-food-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.customer-food-card {
+  background: #ffffff;
+  border: 1px solid #e9eee9;
+  border-radius: 15px;
+  overflow: hidden;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.customer-food-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px rgba(30, 60, 30, 0.08);
+}
+
+.customer-food-image {
+  height: 190px;
+  position: relative;
+  background: #edf1ed;
+  overflow: hidden;
+}
+
+.customer-food-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.customer-food-placeholder {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: 45px;
+  color: #a4b2a4;
+}
+
+.customer-food-tag {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #405d43;
+}
+
+.customer-food-details {
+  padding: 15px;
+}
+
+.customer-food-details h3 {
+  font-size: 16px;
+  margin: 0 0 15px;
+  min-height: 20px;
+}
+
+.customer-food-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.customer-food-footer strong {
+  font-size: 17px;
+  color: #285d32;
+}
+
+.customer-food-footer button {
+  border: 1px solid #d5e5d6;
+  background: #edf5ed;
+  color: #285d32;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.customer-food-footer button:hover:not(:disabled) {
+  background: #285d32;
+  color: #ffffff;
+}
+
+.customer-food-footer button:disabled {
+  cursor: not-allowed;
+  background: #f0f0f0;
+  color: #999;
+  border-color: #eee;
+}
+
+.customer-food-card.unavailable {
+  opacity: 0.75;
+}
+
+.customer-unavailable-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 20, 20, 0.55);
+  color: white;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.customer-empty-menu {
+  text-align: center;
+  padding: 65px 15px;
+  background: white;
+  border-radius: 15px;
+}
+
+.customer-empty-menu span {
+  font-size: 45px;
+}
+
+.customer-empty-menu h3 {
+  margin: 12px 0 6px;
+}
+
+.customer-empty-menu p {
+  color: #888;
+  font-size: 13px;
+}
+
+.customer-footer {
+  text-align: center;
+  margin-top: 45px;
+  color: #899289;
+  font-size: 13px;
+}
+
+@media (max-width: 750px) {
+  .customer-header-inner {
+    padding: 12px 15px;
+  }
+
+  .customer-welcome {
+    margin: 20px 14px;
+    padding: 24px 20px;
+  }
+
+  .customer-welcome-icon {
+    font-size: 48px;
+    margin: 0;
+  }
+
+  .customer-menu-controls,
+  .customer-food-section {
+    padding: 0 14px;
+  }
+
+  .customer-food-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .customer-food-image {
+    height: 145px;
+  }
+
+  .customer-food-details {
+    padding: 11px;
+  }
+
+  .customer-food-details h3 {
+    font-size: 14px;
+  }
+
+  .customer-food-footer strong {
+    font-size: 15px;
+  }
+
+  .customer-food-footer button {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .customer-food-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .customer-food-image {
+    height: 190px;
+  }
+}

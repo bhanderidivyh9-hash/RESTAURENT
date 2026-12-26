@@ -88,6 +88,30 @@ const currencySymbols = {
   GBP: "£",
 };
 
+// Build a smooth SVG line through real daily totals (no demo or placeholder values).
+function createSmoothLinePath(points) {
+  if (!points.length) return "";
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+
+  let path = `M ${points[0].x} ${points[0].y}`;
+
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const previous = points[index - 1] || points[index];
+    const current = points[index];
+    const next = points[index + 1];
+    const afterNext = points[index + 2] || next;
+
+    const controlOneX = current.x + (next.x - previous.x) / 6;
+    const controlOneY = current.y + (next.y - previous.y) / 6;
+    const controlTwoX = next.x - (afterNext.x - current.x) / 6;
+    const controlTwoY = next.y - (afterNext.y - current.y) / 6;
+
+    path += ` C ${controlOneX} ${controlOneY}, ${controlTwoX} ${controlTwoY}, ${next.x} ${next.y}`;
+  }
+
+  return path;
+}
+
 function MenuManagement({ items, setItems }) {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -3514,211 +3538,6 @@ function StaffManagement() {
 }
 
 
-function Reports({ orders }) {
-  const totalOrders = orders.length;
-
-  const totalRevenue = orders.reduce(
-    (sum, order) => sum + Number(order.total || 0),
-    0
-  );
-
-  const averageOrderValue =
-    totalOrders > 0 ? totalRevenue / totalOrders : 0;
-
-  const formatMoney = (amount) =>
-    `₹${amount.toLocaleString("en-IN", {
-      maximumFractionDigits: 2,
-    })}`;
-
-  // SALES BY ORDER TYPE
-  const orderTypes = ["Dine-in", "Takeaway", "Delivery"];
-
-  const salesByType = orderTypes.map((type) => {
-    const matchingOrders = orders.filter(
-      (order) => order.orderType === type
-    );
-
-    return {
-      type,
-      count: matchingOrders.length,
-      revenue: matchingOrders.reduce(
-        (sum, order) => sum + Number(order.total || 0),
-        0
-      ),
-    };
-  });
-
-  // PAYMENT METHOD ANALYSIS
-  const paymentMethods = ["Cash", "UPI", "Card", "Unspecified"];
-
-  const paymentSummary = paymentMethods.map((method) => {
-    const matchingOrders = orders.filter((order) => {
-      const savedMethod = paymentMethods.includes(order.paymentMethod)
-        ? order.paymentMethod
-        : "Unspecified";
-
-      return savedMethod === method;
-    });
-
-    const revenue = matchingOrders.reduce(
-      (sum, order) => sum + Number(order.total || 0),
-      0
-    );
-
-    return {
-      method,
-      count: matchingOrders.length,
-      revenue,
-      percentage:
-        totalRevenue > 0 ? (revenue / totalRevenue) * 100 : 0,
-    };
-  });
-
-  // POPULAR MENU ITEMS
-  const popularItemsMap = {};
-
-  orders.forEach((order) => {
-    (order.items || []).forEach((item) => {
-      popularItemsMap[item.name] =
-        (popularItemsMap[item.name] || 0) +
-        Number(item.quantity || 1);
-    });
-  });
-
-  const popularItemsList = Object.entries(popularItemsMap)
-    .map(([name, quantity]) => ({ name, quantity }))
-    .sort((a, b) => b.quantity - a.quantity);
-
-  // ORDER STATUS SUMMARY
-  const orderStatuses = ["Pending", "Preparing", "Ready", "Completed", "Cancelled"];
-
-  const statusCounts = orderStatuses.map((status) => ({
-    status,
-    count: orders.filter((order) => order.status === status).length,
-  }));
-
-  return (
-    <div className="reports-page">
-      <div className="reports-header">
-        <h2>Reports & Analytics</h2>
-        <p>View your restaurant's order and sales performance.</p>
-      </div>
-
-      {/* MAIN STATISTICS */}
-      <div className="reports-stats">
-        <div className="report-stat-card">
-          <span>Total Revenue</span>
-          <h2>{formatMoney(totalRevenue)}</h2>
-        </div>
-
-        <div className="report-stat-card">
-          <span>Total Orders</span>
-          <h2>{totalOrders}</h2>
-        </div>
-
-        <div className="report-stat-card">
-          <span>Average Order Value</span>
-          <h2>{formatMoney(averageOrderValue)}</h2>
-        </div>
-      </div>
-
-      {/* PAYMENT METHOD ANALYSIS */}
-      <div className="report-section payment-report-section">
-        <h3>Payment Method Analysis</h3>
-        <p className="report-empty">
-          See how customers are paying for their orders.
-        </p>
-
-        <div className="payment-report-grid">
-          {paymentSummary.map((item) => (
-            <div className="payment-report-card" key={item.method}>
-              <span>{item.method}</span>
-              <h2>{formatMoney(item.revenue)}</h2>
-              <p>{item.count} orders</p>
-
-              <div className="payment-progress-track">
-                <div
-                  className="payment-progress-fill"
-                  style={{ width: `${item.percentage}%` }}
-                />
-              </div>
-
-              <small>{item.percentage.toFixed(1)}% of revenue</small>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* OTHER REPORTS */}
-      <div className="reports-grid">
-        <div className="report-section">
-          <h3>Sales by Order Type</h3>
-
-          {totalOrders === 0 ? (
-            <p className="report-empty">No orders yet.</p>
-          ) : (
-            salesByType.map((item) => (
-              <div className="report-type-row" key={item.type}>
-                <div>
-                  <strong>{item.type}</strong>
-                  <span>{item.count} orders</span>
-                </div>
-                <strong>{formatMoney(item.revenue)}</strong>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="report-section">
-          <h3>Order Status Summary</h3>
-
-          {totalOrders === 0 ? (
-            <p className="report-empty">No order data available.</p>
-          ) : (
-            statusCounts
-              .filter((item) => item.count > 0)
-              .map((item) => (
-                <div className="report-status-row" key={item.status}>
-                  <span>{item.status}</span>
-                  <strong>{item.count}</strong>
-                </div>
-              ))
-          )}
-        </div>
-
-        <div className="report-section report-popular-section">
-          <h3>Popular Menu Items</h3>
-
-          {popularItemsList.length === 0 ? (
-            <p className="report-empty">
-              Popular items will appear after orders are placed.
-            </p>
-          ) : (
-            popularItemsList.slice(0, 5).map((item, index) => (
-              <div className="popular-item-row" key={item.name}>
-                <div className="popular-item-name">
-                  <span className="popular-item-rank">
-                    {index + 1}
-                  </span>
-                  <strong>{item.name}</strong>
-                </div>
-                <span>{item.quantity} sold</span>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-
-      <p className="reports-note">
-        Reports are calculated from your saved restaurant order history.
-        Payment totals are based on each order's recorded payment method.
-      </p>
-    </div>
-  );
-}
-
-
-
 function DailySalesClosing({ orders, settings }) {
   const [expenses, setExpenses] = usePersistentState(
     "restaurantExpenses",
@@ -4754,6 +4573,459 @@ const deleteTable = (id) => {
 
 
 
+/* ---------- DASHBOARD ---------- */
+let symbol = "₹";
+const money = (n) => symbol + Math.round(n).toLocaleString("en-IN");
+
+function normalise(o) {
+  const d = new Date(o.createdAtISO || o.createdAt || o.orderTime || o.date || o.timestamp || o.time);
+  const sum = (o.items || []).reduce((s, i) => s + (+i.price || 0) * (+(i.quantity ?? i.qty) || 1), 0);
+  const s = String(o.status || "");
+  const t = String(o.orderType || o.type || "");
+  return {
+    id: o.id,
+    number: o.displayOrderNumber || o.id,
+    date: isNaN(d) ? null : d,
+    total: +(o.total ?? o.totalAmount ?? o.grandTotal ?? o.amount ?? sum * 1.05) || 0,
+    pay: o.paymentMethod || o.paymentMode || o.payment || "Unpaid",
+    type: /take|parcel/i.test(t) ? "Takeaway" : /deliver/i.test(t) ? "Delivery" : "Dine-in",
+    table: o.tableName || o.table?.name || o.tableNumber || o.table || o.selectedTable || "—",
+    status: /cancel/i.test(s) ? "Cancelled" : /complet|served|paid/i.test(s) ? "Completed"
+      : /prepar|cook|progress|accept/i.test(s) ? "Preparing" : "Pending",
+    phone: o.customerPhone || "",
+    customer: o.customerName || o.customer?.name || (typeof o.customer === "string" ? o.customer : "Guest"),
+    items: o.items || [],
+  };
+}
+
+const TYPES = { "Dine-in": "#e5322d", Takeaway: "#f59e0b", Delivery: "#7c3aed" };
+
+const curve = (p) =>
+  p.map(([x, y], i) => {
+    if (!i) return `M${x},${y}`;
+    const [px, py] = p[i - 1], mx = (px + x) / 2;
+    return `C${mx},${py} ${mx},${y} ${x},${y}`;
+  }).join("");
+
+function AreaChart({ orders, days }) {
+  const [hover, setHover] = useState(null);
+  const buckets = [...Array(days)].map((_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (days - 1 - i));
+    const row = { d };
+    Object.keys(TYPES).forEach((t) => {
+      row[t] = orders.filter((o) => o.type === t && o.date.toDateString() === d.toDateString())
+        .reduce((s, o) => s + o.total, 0);
+    });
+    return row;
+  });
+  const max = Math.max(100, ...buckets.flatMap((b) => Object.keys(TYPES).map((t) => b[t]))) * 1.15;
+  const x = (i) => 60 + (i * 720) / (days - 1);
+  const y = (v) => 220 - (v / max) * 200;
+  const h = hover !== null && buckets[hover];
+  return (
+    <>
+      <svg viewBox="0 0 800 250" className="dx-chart" role="img" aria-label="Revenue by day and order type">
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+          <g key={f}>
+            <line x1="60" x2="780" y1={y(max * f)} y2={y(max * f)} />
+            <text x="50" y={y(max * f) + 4} textAnchor="end">{money(max * f)}</text>
+          </g>
+        ))}
+        {Object.entries(TYPES).map(([t, c]) => {
+          const line = curve(buckets.map((b, i) => [x(i), y(b[t])]));
+          return (
+            <g key={t}>
+              <path d={`${line}L780,220L60,220Z`} fill={c} opacity={t === "Dine-in" ? 0.16 : 0.06} />
+              <path d={line} fill="none" stroke={c} strokeWidth="2.5" />
+            </g>
+          );
+        })}
+        {buckets.map((b, i) => (
+          <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+            <rect x={x(i) - 360 / days} y="10" width={720 / days} height="235" fill="transparent" />
+            {hover === i && <line x1={x(i)} x2={x(i)} y1="20" y2="220" />}
+            {(days === 7 || i % 5 === 4) && (
+              <text x={x(i)} y="240" textAnchor="middle">
+                {b.d.toLocaleDateString("en-IN", days === 7 ? { weekday: "short" } : { day: "numeric", month: "short" })}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+      <div className="dx-legend">
+        {h && <b>{h.d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</b>}
+        {Object.entries(TYPES).map(([t, c]) => (
+          <span key={t}><i style={{ background: c }} />{t} {h ? money(h[t]) : ""}</span>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const Card = ({ title, action, onAction, className = "", children }) => (
+  <section className={"dx-card " + className}>
+    <header>
+      <h3>{title}</h3>
+      {action && <button className="dx-link" onClick={onAction}>{action}</button>}
+    </header>
+    {children}
+  </section>
+);
+
+const HEX = ["#22a55b", "#ff9f43", "#ea4335", "#2f6fe4", "#8b5cf6"];
+const sumOf = (l) => l.reduce((s, o) => s + o.total, 0);
+const stockOf = (i) => (i.qty <= 0 ? "Out of stock" : i.qty <= i.low ? "Low stock" : "In stock");
+
+function Donut({ parts, label }) {
+  const all = parts.reduce((s, [, n]) => s + n, 0);
+  let acc = 0;
+  const bg = all ? `conic-gradient(${parts.map(([, n], i) => `${HEX[i]} ${acc}% ${(acc += (n / all) * 100)}%`).join()})` : "#eceef3";
+  return (
+    <div className="dx-pie">
+      <div className="dx-donut" style={{ background: bg }}><div><strong>{all}</strong>{label}</div></div>
+      <div>{parts.map(([name, n], i) => (
+        <p className="dx-row" key={name}><span><i style={{ background: HEX[i] }} />{name}</span><b>{n} ({all ? Math.round((n / all) * 100) : 0}%)</b></p>
+      ))}</div>
+    </div>
+  );
+}
+
+function customersOf(list) {
+  const map = {};
+  list.filter((o) => o.phone || o.customer !== "Guest").forEach((o) => {
+    const c = (map[o.phone || o.customer] ||= { name: o.customer, orders: 0, spent: 0 });
+    c.orders++;
+    c.spent += o.total;
+  });
+  return Object.values(map).sort((a, b) => b.spent - a.spent);
+}
+
+function RangeChart({ orders }) {
+  const [range, setRange] = useState("1W");
+  const [count, unit] = { "1D": [24, "h"], "1W": [7, "d"], "1M": [30, "d"], "3M": [13, "w"], "6M": [6, "m"], "1Y": [12, "m"] }[range];
+  const start = (back) => {
+    const d = new Date();
+    if (unit === "h") { d.setHours(23 - back, 0, 0, 0); return d; }
+    d.setHours(0, 0, 0, 0);
+    if (unit === "m") d.setMonth(d.getMonth() - back, 1);
+    else d.setDate(d.getDate() - back * (unit === "w" ? 7 : 1) - (unit === "w" ? 6 : 0));
+    return d;
+  };
+  const bars = [...Array(count)].map((_, i) => {
+    const back = count - 1 - i, from = start(back);
+    const to = back ? start(back - 1) : new Date(8640000000000000);
+    const list = orders.filter((o) => o.date >= from && o.date < to);
+    const label = unit === "h" ? `${from.getHours()}h` : from.toLocaleDateString("en-IN", unit === "m" ? { month: "short" } : { day: "numeric", month: "short" });
+    return { label, paid: sumOf(list.filter((o) => o.pay !== "Unpaid")), due: sumOf(list.filter((o) => o.pay === "Unpaid")) };
+  });
+  const max = Math.max(1, ...bars.map((b) => b.paid + b.due));
+  return (
+    <>
+      <div className="dx-tabs">{["1D", "1W", "1M", "3M", "6M", "1Y"].map((r) => <button key={r} className={r === range ? "on" : ""} onClick={() => setRange(r)}>{r}</button>)}</div>
+      <div className="dx-cols">{bars.map((b, i) => (
+        <div key={i} title={`${b.label}: paid ${money(b.paid)}, unpaid ${money(b.due)}`}>
+          <span><i style={{ height: (b.due / max) * 100 + "%" }} /><i style={{ height: (b.paid / max) * 100 + "%" }} /></span>
+          <small>{count < 13 || i % Math.ceil(count / 8) === 0 ? b.label : ""}</small>
+        </div>
+      ))}</div>
+      <p className="dx-legend"><span><i style={{ background: "#ff9f43" }} />Paid</span><span><i style={{ background: "#ffe0c2" }} />Unpaid</span></p>
+    </>
+  );
+}
+
+function Extras({ orders, go }) {
+  const [goal, setGoal] = useState(() => getSavedData("restaurantDailyGoal", 10000));
+  const today = orders.filter((o) => o.date.toDateString() === new Date().toDateString());
+  const done = goal > 0 ? Math.min(100, (sumOf(today) / goal) * 100) : 0;
+  const hours = [...Array(24)].map((_, h) => orders.filter((o) => o.date.getHours() === h).length);
+  const peak = Math.max(1, ...hours);
+  const cust = customersOf(orders);
+  return (
+    <>
+      <div className="dx-grid">
+        <Card title="Sales by period"><RangeChart orders={orders} /></Card>
+        <Card title="Overall information" action="View reports" onAction={() => go("Reports")}>
+          {[["Staff", getSavedData("restaurantStaff", []).length], ["Customers", cust.length], ["Orders", orders.length]].map(([n, v]) => <p className="dx-row" key={n}><span>{n}</span><b>{v}</b></p>)}
+          <h3>Customers overview</h3>
+          <Donut label="guests" parts={[["First time", cust.filter((c) => c.orders === 1).length], ["Returning", cust.filter((c) => c.orders > 1).length]]} />
+        </Card>
+      </div>
+      <div className="dx-grid">
+        <Card title="Busiest hours (all orders)">
+          <div className="dx-cols">{hours.map((n, h) => <div key={h} title={`${h}:00, ${n} orders`}><span><i style={{ height: (n / peak) * 100 + "%" }} /></span><small>{h % 4 ? "" : h + "h"}</small></div>)}</div>
+        </Card>
+        <Card title="Today’s sales goal">
+          <p className="dx-big">{Math.round(done)}%</p>
+          <div className="dx-bar"><i style={{ width: done + "%" }} /></div>
+          <label className="dx-row">Goal <input type="number" min="0" value={goal} onChange={(e) => { setGoal(+e.target.value); localStorage.setItem("restaurantDailyGoal", e.target.value || "0"); }} /></label>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function Reports({ orders, currencySymbol = "₹" }) {
+  symbol = currencySymbol;
+  const [period, setPeriod] = useState("All time");
+  const from = new Date();
+  from.setHours(0, 0, 0, 0);
+  if (period === "Last 7 days") from.setDate(from.getDate() - 6);
+  if (period === "This month") from.setDate(1);
+  const list = orders.map(normalise).filter((o) => o.date && o.status !== "Cancelled" && (period === "All time" || o.date >= from));
+  const total = sumOf(list);
+  const items = {};
+  list.forEach((o) => o.items.forEach((i) => { items[i.name] = (items[i.name] || 0) + Number(i.quantity || 1); }));
+  const top = Object.entries(items).sort((a, b) => b[1] - a[1]);
+  const stock = getSavedData("restaurantInventory", []);
+  const staff = getSavedData("restaurantStaff", []);
+  const cust = customersOf(list);
+  const repeat = cust.filter((c) => c.orders > 1).length;
+  const pays = ["Cash", "UPI", "Card", "Unpaid"].map((m) => [m, list.filter((o) => o.pay === m).length]);
+  const best = [...pays].slice(0, 3).sort((a, b) => b[1] - a[1])[0];
+  const hourly = [...Array(12)].map((_, i) => sumOf(list.filter((o) => Math.floor(o.date.getHours() / 2) === i)));
+  const max = Math.max(1, ...hourly);
+  const line = curve(hourly.map((v, i) => [10 + i * 34, 110 - (v / max) * 100]));
+  const Tiles = ({ data }) => <div className="dx-tiles">{data.map(([n, v]) => <div key={n}><small>{n}</small><b>{v}</b></div>)}</div>;
+  return (
+    <div className="dx dx-reports">
+      <div className="dx-head">
+        <div><h2>POS <em>reports</em></h2><p>Actionable reports for every part of your business.</p></div>
+        <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Report period">{["Today", "Last 7 days", "This month", "All time"].map((p) => <option key={p}>{p}</option>)}</select>
+      </div>
+      <div className="dx-rgrid">
+        <Card title="📊 General analytics">
+          <Tiles data={[["Net sales", money(total)], ["Transactions", list.length], ["Avg. order", money(list.length ? total / list.length : 0)]]} />
+          <p>Sales by time of day</p>
+          <svg viewBox="0 0 394 130" className="dx-chart">
+            <path d={`${line}L384,110L10,110Z`} fill="#ff5a1f22" /><path d={line} fill="none" stroke="#ff5a1f" strokeWidth="2.5" />
+            {["12am", "6am", "12pm", "6pm"].map((t, i) => <text key={t} x={10 + i * 102} y="126">{t}</text>)}
+          </svg>
+        </Card>
+        <Card title="📦 Inventory report">
+          <Donut label="items" parts={["In stock", "Low stock", "Out of stock"].map((s) => [s, stock.filter((i) => stockOf(i) === s).length])} />
+          {stock.filter((i) => stockOf(i) !== "In stock").slice(0, 4).map((i) => <p className="dx-row" key={i.id}><span>{i.name}</span><b className="dx-red">{i.qty} {i.unit}</b></p>)}
+          {!stock.length && <p>Add stock on the Inventory page to see this report.</p>}
+        </Card>
+        <Card title="📈 Sales report">
+          <Tiles data={[["Total sales", money(total)], ["Orders", list.length], ["Items sold", top.reduce((s, [, n]) => s + n, 0)]]} />
+          {Object.keys(TYPES).map((t) => { const v = sumOf(list.filter((o) => o.type === t)); return <div key={t}><p className="dx-row"><span>{t}</span><b>{money(v)}</b></p><div className="dx-bar"><i style={{ width: (total ? (v / total) * 100 : 0) + "%" }} /></div></div>; })}
+          {top.slice(0, 5).map(([n, q]) => <p className="dx-row" key={n}><span>{n}</span><b>{q} sold</b></p>)}
+        </Card>
+        <Card title="👨‍🍳 Employee report">
+          <Tiles data={[["Staff", staff.length], ["Active", staff.filter((s) => s.status === "Active").length], ["Salaries", money(staff.reduce((s, p) => s + Number(p.salary || 0), 0))]]} />
+          {staff.map((s) => <p className="dx-row" key={s.id}><span>{s.name}, {s.role}</span><b>{money(Number(s.salary || 0))}</b></p>)}
+        </Card>
+        <Card title="👥 Customer report">
+          <Donut label="guests" parts={[["New", cust.length - repeat], ["Returning", repeat]]} />
+          <Tiles data={[["Repeat rate", (cust.length ? Math.round((repeat / cust.length) * 100) : 0) + "%"], ["Orders per guest", cust.length ? (cust.reduce((s, c) => s + c.orders, 0) / cust.length).toFixed(1) : 0]]} />
+          {cust.slice(0, 4).map((c, i) => <p className="dx-row" key={i}><span>{c.name}</span><b>{money(c.spent)}</b></p>)}
+        </Card>
+        <Card title="💳 Payment report">
+          <Donut label="orders" parts={pays} />
+          <p className="dx-note">Most used method: <b>{best[1] ? best[0] : "no payments yet"}</b></p>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function InventoryPage() {
+  const [stock, setStock] = usePersistentState("restaurantInventory", []);
+  const [f, setF] = useState({ name: "", qty: "", unit: "kg", low: "" });
+  const add = () => {
+    if (!f.name.trim() || f.qty === "") return;
+    setStock([...stock, { ...f, id: Date.now(), qty: +f.qty, low: +f.low }]);
+    setF({ name: "", qty: "", unit: f.unit, low: "" });
+  };
+  const change = (id, d) => setStock(stock.map((i) => (i.id === id ? { ...i, qty: Math.max(0, i.qty + d) } : i)));
+  return (
+    <div className="dx">
+      <Card title="Inventory">
+        <div className="dx-filters">
+          {[["name", "Item name"], ["qty", "Quantity"], ["unit", "Unit"], ["low", "Alert at"]].map(([k, p]) => <input key={k} placeholder={p} type={k === "qty" || k === "low" ? "number" : "text"} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />)}
+          <button className="dx-add" onClick={add}>Add item</button>
+        </div>
+        {stock.map((i) => (
+          <div className="dx-row" key={i.id}>
+            <span><b>{i.name}</b>: {i.qty} {i.unit} ({stockOf(i)})</span>
+            <span><button onClick={() => change(i.id, -1)}>−1</button> <button onClick={() => change(i.id, 1)}>+1</button> <button onClick={() => setStock(stock.filter((s) => s.id !== i.id))}>Remove</button></span>
+          </div>
+        ))}
+      </Card>
+    </div>
+  );
+}
+
+function ModernDashboard({ orders, tables, loading, error, search = "", currencySymbol = "₹", onNavigate: go }) {
+  const [days, setDays] = useState(7);
+  const [q, setQ] = useState("");
+  const [pay, setPay] = useState("All");
+  const [open, setOpen] = useState(null);
+  symbol = currencySymbol;
+
+  const all = orders.map(normalise).filter((o) => o.date).sort((a, b) => b.date - a.date);
+  const valid = all.filter((o) => o.status !== "Cancelled");
+  const onDay = (ago) => {
+    const d = new Date();
+    d.setDate(d.getDate() - ago);
+    return valid.filter((o) => o.date.toDateString() === d.toDateString());
+  };
+  const today = onDay(0);
+  const total = (l) => l.reduce((s, o) => s + o.total, 0);
+  const rev = total(today), prev = total(onDay(1));
+  const change = prev ? ((rev - prev) / prev) * 100 : null;
+  const busy = tables.filter((t) => /occup/i.test(t.status)).length;
+
+  const [hide, setHide] = useState(false);
+  const low = getSavedData("restaurantInventory", []).filter((i) => stockOf(i) !== "In stock");
+  const day = new Date().toLocaleDateString("en-CA");
+  const spent = getSavedData("restaurantExpenses", []).filter((e) => e.date === day).reduce((s, e) => s + Number(e.amount || 0), 0);
+  const kpis = [
+    ["₹", "Today’s sales", money(rev), "#ff9f43", "Reports"],
+    ["🧾", "Today’s orders", today.length, "#0b2b4a", "Kitchen"],
+    ["🍽️", "Active tables", `${busy} / ${tables.length}`, "#0e9384", "Tables"],
+    ["📈", "Average order", money(today.length ? rev / today.length : 0), "#155eef", "Reports"],
+  ];
+  const metrics = [
+    ["Profit today", money(rev - spent), "Sales minus expenses", "Daily Closing"],
+    ["Unpaid amount", money(total(valid.filter((o) => o.pay === "Unpaid"))), "All open bills", "Tables"],
+    ["Expenses today", money(spent), "From daily closing", "Daily Closing"],
+    ["Total sales", money(total(valid)), change === null ? "All time" : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}% today vs yesterday`, "Reports"],
+  ];
+
+  const status = ["Completed", "Preparing", "Pending"].map((s, i) =>
+    [s, today.filter((o) => o.status === s).length, ["#059669", "#f59e0b", "#e5322d"][i]]);
+  let acc = 0;
+  const donut = today.length
+    ? `conic-gradient(${status.map(([, n, c]) => `${c} ${acc}% ${(acc += (n / today.length) * 100)}%`).join()})`
+    : "#eceef3";
+
+  const sold = {};
+  valid.forEach((o) => o.items.forEach((i) => {
+    sold[i.name] = (sold[i.name] || 0) + (+(i.quantity ?? i.qty) || 1);
+  }));
+  const best = Object.entries(sold).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+  const rows = all.filter((o) =>
+    (pay === "All" || String(o.pay).toLowerCase() === pay.toLowerCase()) &&
+    [search, q].every((t) => `${o.number} ${o.customer} ${o.table} ${o.type}`.toLowerCase().includes(t.toLowerCase())));
+
+  const exportCSV = () => {
+    const csv = [["Order", "Date", "Customer", "Type", "Payment", "Amount", "Status"],
+      ...rows.map((o) => [o.number, o.date.toLocaleString("en-IN"), o.customer, o.type, o.pay, o.total, o.status])]
+      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join()).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+    a.download = "orders.csv";
+    a.click();
+  };
+
+  return (
+    <div className="dx">
+      <div className="dx-head">
+        <div><h2>Welcome, Admin</h2><p>You have <em>{today.length}</em> orders today.</p></div>
+        <button className="dx-add" onClick={() => go("POS / Orders")}>+ New order</button>
+      </div>
+      {!hide && low.length > 0 && (
+        <p className="dx-note">⚠️ {low[0].name} is running low ({low[0].qty} {low[0].unit} left){low.length > 1 && `, and ${low.length - 1} more`}. <button className="dx-link" onClick={() => go("Inventory")}>Add stock</button> <button className="dx-link" onClick={() => setHide(true)}>Dismiss</button></p>
+      )}
+      {loading && <p className="dx-note">Loading your orders…</p>}
+      {error && <p className="dx-note">Orders could not be loaded: {error}. Reload the page to try again.</p>}
+      {!loading && !error && !all.length && <p className="dx-note">No orders yet. Place your first order to see figures here.</p>}
+
+      <div className="dx-kpis">
+        {kpis.map(([icon, label, value, color, page]) => (
+          <button key={label} className="dx-solid" style={{ background: color }} onClick={() => go(page)}><i>{icon}</i><span>{label}<strong>{value}</strong></span></button>
+        ))}
+      </div>
+      <div className="dx-kpis">
+        {metrics.map(([label, value, note, page]) => (
+          <div key={label} className="dx-card"><p className="dx-big">{value}</p><p>{label}</p><p className="dx-row"><small>{note}</small><button className="dx-link" onClick={() => go(page)}>View all</button></p></div>
+        ))}
+      </div>
+
+      <Extras orders={valid} go={go} />
+
+      <div className="dx-grid">
+        <Card title="Sales overview" action={days === 7 ? "Show 30 days" : "Show 7 days"} onAction={() => setDays(days === 7 ? 30 : 7)}>
+          <AreaChart orders={valid} days={days} />
+        </Card>
+        <Card title="Order tracking" action="View kitchen" onAction={() => go("Kitchen")}>
+          <ul className="dx-track">
+            {all.slice(0, 5).map((o) => (
+              <li key={o.id} className={o.status}>
+                <div><b>{o.customer}</b><small>{o.date.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, {o.status}</small></div>
+                <button onClick={() => setOpen(o)}>Detail</button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card title="Today’s orders">
+          <div className="dx-donut" style={{ background: donut }}><div><strong>{today.length}</strong>orders</div></div>
+          {status.map(([s, n, c]) => <p className="dx-row" key={s}><span><i style={{ background: c }} />{s}</span><b>{n}</b></p>)}
+        </Card>
+        <Card title="Today’s payments" action="Full reports" onAction={() => go("Reports")}>
+          {["Cash", "UPI", "Card"].map((m) => {
+            const l = today.filter((o) => String(o.pay).toLowerCase() === m.toLowerCase());
+            return (
+              <div key={m}>
+                <p className="dx-row"><span>{m} ({l.length})</span><b>{money(total(l))}</b></p>
+                <div className="dx-bar"><i style={{ width: (rev ? (total(l) / rev) * 100 : 0) + "%" }} /></div>
+              </div>
+            );
+          })}
+        </Card>
+      </div>
+
+      <Card title="Best-selling items">
+        <div className="dx-best">
+          {best.map(([name, n], i) => (
+            <div key={name}>
+              <p className="dx-row"><span>{["🥇", "🥈", "🥉", "🍽️", "🍽️"][i]} {name}</span><b>{n} sold</b></p>
+              <div className="dx-bar"><i style={{ width: (n / best[0][1]) * 100 + "%" }} /></div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Recent transactions" action="Export CSV" onAction={exportCSV}>
+        <div className="dx-filters">
+          <input placeholder="Search order, customer or table" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select value={pay} onChange={(e) => setPay(e.target.value)} aria-label="Payment method">
+            {["All", "Cash", "UPI", "Card"].map((m) => <option key={m}>{m}</option>)}
+          </select>
+        </div>
+        <div className="dx-scroll">
+          <table>
+            <thead><tr>{["Order", "Customer", "Type", "Table", "Payment", "Amount", "Status"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>
+              {rows.slice(0, 8).map((o) => (
+                <tr key={o.id} onClick={() => setOpen(o)}>
+                  <td><button className="dx-link">{o.number}</button></td><td>{o.customer}</td><td>{o.type}</td><td>{o.table}</td><td>{o.pay}</td><td>{money(o.total)}</td>
+                  <td><em className={o.status}>{o.status}</em></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {open && (
+        <div className="dx-modal" onClick={() => setOpen(null)}>
+          <div className="dx-card" onClick={(e) => e.stopPropagation()}>
+            <header><h3>{open.number}</h3><button className="dx-link" onClick={() => setOpen(null)}>Close</button></header>
+            <p>{open.customer}, {open.type}</p>
+            {open.items.map((i, n) => <p className="dx-row" key={n}><span>{i.name}</span><b>× {i.quantity ?? i.qty ?? 1}</b></p>)}
+            <p className="dx-row"><span>Total</span><b>{money(open.total)}</b></p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function RestaurantDashboard({ restaurant, userEmail, onLogout }) {
   const [menuItems, setMenuItems] = usePersistentState(
     "restaurantMenu",
@@ -4761,93 +5033,56 @@ function RestaurantDashboard({ restaurant, userEmail, onLogout }) {
   );
 
   const [orders, setOrders] = useState([]);
-const [ordersLoading, setOrdersLoading] = useState(true);
-const [ordersError, setOrdersError] = useState("");
-// LOAD RESTAURANT ORDERS FROM SUPABASE
-useEffect(() => {
-  let cancelled = false;
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState("");
 
-  async function loadOrders() {
-    setOrdersLoading(true);
-    setOrdersError("");
-
-    const { data, error } = await supabase
-      .from("orders")
-      .select("id, order_data")
-      .eq("restaurant_id", restaurant.id)
-      .order("created_at", { ascending: true });
-
-    if (cancelled) return;
-
-    if (error) {
-      console.error("Failed to load orders:", error);
-      setOrdersError(error.message);
+  // Load this restaurant's saved orders once. The dashboard derives every metric
+  // and both chart series from this same list so the figures stay consistent.
+  useEffect(() => {
+    if (!restaurant?.id) {
+      setOrders([]);
       setOrdersLoading(false);
-      return;
+      return undefined;
     }
 
-    const loadedOrders = (data || []).map((row) => ({
-      ...row.order_data,
-      id: row.order_data.id || row.id,
-    }));
+    let cancelled = false;
 
-    setOrders(loadedOrders);
-    setOrdersLoading(false);
-  }
+    async function loadOrders() {
+      setOrdersLoading(true);
+      setOrdersError("");
 
-  loadOrders();
+      const { data, error } = await supabase
+        .from("orders")
+        .select("id, order_data")
+        .eq("restaurant_id", restaurant.id)
+        .order("created_at", { ascending: false });
 
-  return () => {
-    cancelled = true;
-  };
-}, [restaurant.id]);
+      if (cancelled) return;
 
-// LOAD RESTAURANT ORDERS FROM SUPABASE
-useEffect(() => {
-  if (!restaurant?.id) return;
+      if (error) {
+        console.error("Failed to load restaurant orders:", error);
+        setOrdersError(error.message || "Unable to load orders.");
+        setOrdersLoading(false);
+        return;
+      }
 
-  let cancelled = false;
+      const loadedOrders = (data || [])
+        .filter((row) => row && row.order_data)
+        .map((row) => ({
+          ...row.order_data,
+          id: row.order_data.id || row.id,
+        }));
 
-  async function loadOrders() {
-    setOrdersLoading(true);
-    setOrdersError("");
-
-    const { data, error } = await supabase
-      .from("orders")
-      .select("id, order_data")
-      .eq("restaurant_id", restaurant.id)
-      .order("created_at", { ascending: false })
-      .limit(100);
-
-    if (cancelled) return;
-
-    if (error) {
-      console.error("Failed to load orders:", error);
-      setOrdersError(error.message);
+      setOrders(loadedOrders);
       setOrdersLoading(false);
-      return;
     }
 
-    const loadedOrders = (data || []).map((row) => ({
-      ...row.order_data,
-      id: row.order_data.id || row.id,
-    }));
+    loadOrders();
 
-    setOrders(loadedOrders);
-    setOrdersLoading(false);
-  }
-
-  loadOrders();
-
-  return () => {
-    cancelled = true;
-  };
-}, [restaurant?.id]);
-
-(
-    "restaurantOrders",
-    []
-  );
+    return () => {
+      cancelled = true;
+    };
+  }, [restaurant?.id]);
 
   const [customers, setCustomers] = usePersistentState(
     "restaurantCustomers",
@@ -5010,10 +5245,47 @@ useEffect(() => {
     });
   }
 
+  // Previous seven days are shown as a comparison line in the dashboard chart.
+  // Both series use actual orders and the same weekday positions.
+  const previousWeeklySales = [];
+
+  for (let offset = 13; offset >= 7; offset -= 1) {
+    const date = new Date(today);
+    date.setDate(today.getDate() - offset);
+    const dateKey = getDateKey(date);
+
+    const revenue = getRevenue(
+      orders.filter((order) => {
+        const orderDate = getOrderDate(order);
+        return orderDate && getDateKey(orderDate) === dateKey;
+      })
+    );
+
+    previousWeeklySales.push({
+      day: date.toLocaleDateString("en-IN", { weekday: "short" }),
+      revenue,
+    });
+  }
+
   const maxWeeklyRevenue = Math.max(
     ...weeklySales.map((item) => item.revenue),
+    ...previousWeeklySales.map((item) => item.revenue),
     1
   );
+
+  const buildChartPoints = (series) =>
+    series.map((item, index) => ({
+      x: 14 + (index / Math.max(series.length - 1, 1)) * 672,
+      y: 184 - (item.revenue / maxWeeklyRevenue) * 148,
+    }));
+
+  const currentChartPoints = buildChartPoints(weeklySales);
+  const previousChartPoints = buildChartPoints(previousWeeklySales);
+  const currentRevenuePath = createSmoothLinePath(currentChartPoints);
+  const previousRevenuePath = createSmoothLinePath(previousChartPoints);
+  const currentRevenueAreaPath = currentChartPoints.length
+    ? `${currentRevenuePath} L 686 184 L 14 184 Z`
+    : "";
 
   // TODAY'S PAYMENT METHODS
   const paymentMethods = ["Cash", "UPI", "Card"];
@@ -5107,7 +5379,7 @@ useEffect(() => {
   ];
 
   return (
-    <div className="app-layout">
+    <div className={`app-layout ${activePage === "Dashboard" ? "dashboard-active" : ""}`}>
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-logo">R</div>
@@ -5201,255 +5473,18 @@ useEffect(() => {
         {notice && <div className="notice">{notice}</div>}
 
         {activePage === "Dashboard" ? (
-          <>
-            <div className="page-heading">
-              <div>
-                <h2>Dashboard Overview</h2>
-                <p>Your restaurant's real-time performance.</p>
-              </div>
-
-              <button
-                className="primary-button"
-                onClick={() => {
-                  setActivePage("POS / Orders");
-                  setNotice("");
-                }}
-              >
-                + New Order
-              </button>
-            </div>
-
-            {/* MAIN STATISTICS */}
-            <section className="stats-grid">
-              {stats.map((stat) => (
-                <div className="stat-card" key={stat.title}>
-                  <div className={`stat-icon ${stat.color}`}>
-                    {stat.icon}
-                  </div>
-                  <p>{stat.title}</p>
-                  <h2>{stat.value}</h2>
-                  <span className="stat-change">
-                    {stat.change}
-                  </span>
-                </div>
-              ))}
-            </section>
-
-            {/* SALES CHART AND ORDER SUMMARY */}
-            <section className="content-grid">
-              <div className="panel sales-panel">
-                <div className="panel-heading">
-                  <div>
-                    <h3>Sales Overview</h3>
-                    <p>Revenue over the last 7 days</p>
-                  </div>
-                  <span className="period-label">Last 7 Days</span>
-                </div>
-
-                <div className="chart-summary">
-                  <h2>{formatMoney(todayRevenue)}</h2>
-                  <span>
-                    {revenueChange === null
-                      ? "Yesterday's sales unavailable"
-                      : `${revenueChange >= 0 ? "↑" : "↓"} ${Math.abs(revenueChange).toFixed(1)}% vs yesterday`}
-                  </span>
-                </div>
-
-                <div className="bar-chart">
-                  {weeklySales.map((item) => (
-                    <div className="bar-column" key={item.day}>
-                      <div className="bar-track">
-                        <div
-                          className="bar"
-                          style={{
-                            height: `${Math.max(
-                              (item.revenue / maxWeeklyRevenue) * 100,
-                              item.revenue > 0 ? 4 : 0
-                            )}%`,
-                          }}
-                          title={`${item.day}: ${formatMoney(item.revenue)}`}
-                        />
-                      </div>
-                      <span>{item.day}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="panel order-summary">
-                <div className="panel-heading">
-                  <div>
-                    <h3>Today's Orders</h3>
-                    <p>Current order status</p>
-                  </div>
-                </div>
-
-                <div className="order-circle">
-                  <div>
-                    <strong>{totalOrdersToday}</strong>
-                    <small>Total Orders</small>
-                  </div>
-                </div>
-
-                <div className="order-legend">
-                  <div>
-                    <span className="dot completed-dot" />
-                    Completed
-                    <strong>{completedOrders}</strong>
-                  </div>
-
-                  <div>
-                    <span className="dot preparing-dot" />
-                    Preparing
-                    <strong>{preparingOrders}</strong>
-                  </div>
-
-                  <div>
-                    <span className="dot pending-dot" />
-                    Pending
-                    <strong>{pendingOrders}</strong>
-                  </div>
-
-                  {otherOrders > 0 && (
-                    <div>
-                      <span className="dot" />
-                      Other
-                      <strong>{otherOrders}</strong>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </section>
-
-            {/* PAYMENT SUMMARY */}
-            <section className="panel dashboard-payment-panel">
-              <div className="panel-heading">
-                <div>
-                  <h3>Today's Payment Summary</h3>
-                  <p>Revenue by payment method</p>
-                </div>
-                <button
-                  className="text-button"
-                  onClick={() => setActivePage("Reports")}
-                >
-                  Full Reports →
-                </button>
-              </div>
-
-              <div className="dashboard-payment-grid">
-                {paymentSummary.map((item) => (
-                  <div
-                    className="dashboard-payment-card"
-                    key={item.method}
-                  >
-                    <span>{item.method}</span>
-                    <h3>{formatMoney(item.revenue)}</h3>
-                    <p>{item.count} orders</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* RECENT ORDERS */}
-            <section className="panel table-panel">
-              <div className="panel-heading">
-                <div>
-                  <h3>Recent Orders</h3>
-                  <p>Latest restaurant transactions</p>
-                </div>
-
-                <button
-                  className="text-button"
-                  onClick={() => setActivePage("POS / Orders")}
-                >
-                  View All →
-                </button>
-              </div>
-
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>ORDER ID</th>
-                      <th>ORDER TYPE</th>
-                      <th>TABLE</th>
-                      <th>PAYMENT</th>
-                      <th>AMOUNT</th>
-                      <th>STATUS</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {filteredOrders.map((order) => (
-                      <tr key={order.displayOrderNumber || order.id}>
-                        <td className="order-id">{order.displayOrderNumber || order.id}</td>
-                        <td>{order.orderType}</td>
-                        <td>{order.tableName || "—"}</td>
-                        <td>{order.paymentMethod || "Unspecified"}</td>
-                        <td>{formatMoney(order.total)}</td>
-                        <td>
-                          <span
-                            className={`status ${
-                              (order.status || "Pending").toLowerCase()
-                            }`}
-                          >
-                            {order.status || "Pending"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-
-                    {filteredOrders.length === 0 && (
-                      <tr>
-                        <td colSpan="6" className="empty-state">
-                          No matching orders found.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            {/* POPULAR MENU ITEMS */}
-            <section className="panel popular-panel">
-              <div className="panel-heading">
-                <div>
-                  <h3>Best-Selling Menu Items</h3>
-                  <p>Top-selling items from saved order history</p>
-                </div>
-
-                <button
-                  className="text-button"
-                  onClick={() => setActivePage("Menu")}
-                >
-                  View Menu →
-                </button>
-              </div>
-
-              <div className="popular-grid">
-                {popularItems.length === 0 ? (
-                  <p className="empty-state">
-                    Your best-selling items will appear here after orders.
-                  </p>
-                ) : (
-                  popularItems.map((item, index) => (
-                    <div className="food-card" key={item.name}>
-                      <div className="food-emoji">
-                        {["🥇", "🥈", "🥉", "🍽️"][index]}
-                      </div>
-
-                      <div>
-                        <h4>{item.name}</h4>
-                        <p>{item.category}</p>
-                        <span>{item.quantity} sold</span>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
-          </>
+          <ModernDashboard
+            orders={orders}
+            tables={tables}
+            loading={ordersLoading}
+            error={ordersError}
+            search={search}
+            currencySymbol={currencySymbol}
+            onNavigate={(page) => {
+              setActivePage(page);
+              setNotice("");
+            }}
+          />
         ) : activePage === "POS / Orders" ? (
          <POSBilling
   menuItems={menuItems}
@@ -5461,6 +5496,8 @@ useEffect(() => {
   customers={customers}
   setCustomers={setCustomers}
 />
+        ) : activePage === "Inventory" ? (
+          <InventoryPage />
         ) : activePage === "Menu" ? (
           <MenuManagement
             items={menuItems}
@@ -5496,7 +5533,7 @@ useEffect(() => {
             settings={settings}
           />
         ) : activePage === "Reports" ? (
-          <Reports orders={orders} />
+          <Reports orders={orders} currencySymbol={currencySymbol} />
         ) : activePage === "Settings" ? (
       <SettingsManagement
   settings={settings}

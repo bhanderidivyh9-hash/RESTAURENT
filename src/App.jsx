@@ -4586,6 +4586,7 @@ function normalise(o) {
     id: o.id,
     number: o.displayOrderNumber || o.id,
     date: isNaN(d) ? null : d,
+    gst: +o.gst || 0,
     total: +(o.total ?? o.totalAmount ?? o.grandTotal ?? o.amount ?? sum * 1.05) || 0,
     pay: o.paymentMethod || o.paymentMode || o.payment || "Unpaid",
     type: /take|parcel/i.test(t) ? "Takeaway" : /deliver/i.test(t) ? "Delivery" : "Dine-in",
@@ -4606,62 +4607,6 @@ const curve = (p) =>
     const [px, py] = p[i - 1], mx = (px + x) / 2;
     return `C${mx},${py} ${mx},${y} ${x},${y}`;
   }).join("");
-
-function AreaChart({ orders, days }) {
-  const [hover, setHover] = useState(null);
-  const buckets = [...Array(days)].map((_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (days - 1 - i));
-    const row = { d };
-    Object.keys(TYPES).forEach((t) => {
-      row[t] = orders.filter((o) => o.type === t && o.date.toDateString() === d.toDateString())
-        .reduce((s, o) => s + o.total, 0);
-    });
-    return row;
-  });
-  const max = Math.max(100, ...buckets.flatMap((b) => Object.keys(TYPES).map((t) => b[t]))) * 1.15;
-  const x = (i) => 60 + (i * 720) / (days - 1);
-  const y = (v) => 220 - (v / max) * 200;
-  const h = hover !== null && buckets[hover];
-  return (
-    <>
-      <svg viewBox="0 0 800 250" className="dx-chart" role="img" aria-label="Revenue by day and order type">
-        {[0, 0.25, 0.5, 0.75, 1].map((f) => (
-          <g key={f}>
-            <line x1="60" x2="780" y1={y(max * f)} y2={y(max * f)} />
-            <text x="50" y={y(max * f) + 4} textAnchor="end">{money(max * f)}</text>
-          </g>
-        ))}
-        {Object.entries(TYPES).map(([t, c]) => {
-          const line = curve(buckets.map((b, i) => [x(i), y(b[t])]));
-          return (
-            <g key={t}>
-              <path d={`${line}L780,220L60,220Z`} fill={c} opacity={t === "Dine-in" ? 0.16 : 0.06} />
-              <path d={line} fill="none" stroke={c} strokeWidth="2.5" />
-            </g>
-          );
-        })}
-        {buckets.map((b, i) => (
-          <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-            <rect x={x(i) - 360 / days} y="10" width={720 / days} height="235" fill="transparent" />
-            {hover === i && <line x1={x(i)} x2={x(i)} y1="20" y2="220" />}
-            {(days === 7 || i % 5 === 4) && (
-              <text x={x(i)} y="240" textAnchor="middle">
-                {b.d.toLocaleDateString("en-IN", days === 7 ? { weekday: "short" } : { day: "numeric", month: "short" })}
-              </text>
-            )}
-          </g>
-        ))}
-      </svg>
-      <div className="dx-legend">
-        {h && <b>{h.d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</b>}
-        {Object.entries(TYPES).map(([t, c]) => (
-          <span key={t}><i style={{ background: c }} />{t} {h ? money(h[t]) : ""}</span>
-        ))}
-      </div>
-    </>
-  );
-}
 
 const Card = ({ title, action, onAction, className = "", children }) => (
   <section className={"dx-card " + className}>
@@ -4701,35 +4646,162 @@ function customersOf(list) {
   return Object.values(map).sort((a, b) => b.spent - a.spent);
 }
 
-function RangeChart({ orders }) {
-  const [range, setRange] = useState("1W");
-  const [count, unit] = { "1D": [24, "h"], "1W": [7, "d"], "1M": [30, "d"], "3M": [13, "w"], "6M": [6, "m"], "1Y": [12, "m"] }[range];
-  const start = (back) => {
-    const d = new Date();
-    if (unit === "h") { d.setHours(23 - back, 0, 0, 0); return d; }
-    d.setHours(0, 0, 0, 0);
-    if (unit === "m") d.setMonth(d.getMonth() - back, 1);
-    else d.setDate(d.getDate() - back * (unit === "w" ? 7 : 1) - (unit === "w" ? 6 : 0));
-    return d;
-  };
-  const bars = [...Array(count)].map((_, i) => {
-    const back = count - 1 - i, from = start(back);
-    const to = back ? start(back - 1) : new Date(8640000000000000);
-    const list = orders.filter((o) => o.date >= from && o.date < to);
-    const label = unit === "h" ? `${from.getHours()}h` : from.toLocaleDateString("en-IN", unit === "m" ? { month: "short" } : { day: "numeric", month: "short" });
-    return { label, paid: sumOf(list.filter((o) => o.pay !== "Unpaid")), due: sumOf(list.filter((o) => o.pay === "Unpaid")) };
+const dayKey = (d) => d.toLocaleDateString("en-CA");
+const addDays = (key, n) => { const d = new Date(key + "T12:00"); d.setDate(d.getDate() + n); return dayKey(d); };
+const signed = (n) => (n < 0 ? "−" : "") + money(Math.abs(n));
+const nice = (key) => new Date(key + "T12:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" });
+
+function GreenReport({ orders }) {
+  const today = dayKey(new Date());
+  const [preset, setPreset] = useState("Last 30 days");
+  const [custom, setCustom] = useState({ from: addDays(today, -29), to: today });
+  const [type, setType] = useState("All types");
+  const [pay, setPay] = useState("All payments");
+  const [group, setGroup] = useState("Daily");
+  const [compare, setCompare] = useState(false);
+  const [hover, setHover] = useState(null);
+  const [all, setAll] = useState(false);
+  const [day, setDay] = useState(null);
+
+  const first = orders.reduce((m, o) => (dayKey(o.date) < m ? dayKey(o.date) : m), today);
+  let [from, to] = {
+    Today: [today, today], "Last 7 days": [addDays(today, -6), today], "Last 30 days": [addDays(today, -29), today],
+    "This month": [today.slice(0, 8) + "01", today], "All time": [first, today], Custom: [custom.from, custom.to],
+  }[preset];
+  if (from > to) [from, to] = [to, from];
+  const filtered = type !== "All types" || pay !== "All payments";
+  const list = orders.filter((o) => (type === "All types" || o.type === type) && (pay === "All payments" || o.pay === pay));
+  const expenses = filtered ? [] : getSavedData("restaurantExpenses", []);
+  const length = Math.round((new Date(to + "T12:00") - new Date(from + "T12:00")) / 864e5) + 1;
+
+  const rowsFrom = (start) => [...Array(length)].map((_, i) => {
+    const key = addDays(start, i);
+    const l = list.filter((o) => dayKey(o.date) === key);
+    const gross = sumOf(l), gst = l.reduce((s, o) => s + o.gst, 0);
+    const exp = expenses.filter((e) => e.date === key).reduce((s, e) => s + Number(e.amount || 0), 0);
+    return { key, list: l, count: l.length, gross, gst, exp, unpaid: sumOf(l.filter((o) => o.pay === "Unpaid")), net: gross - gst - exp };
   });
-  const max = Math.max(1, ...bars.map((b) => b.paid + b.due));
+  const rows = rowsFrom(from), before = rowsFrom(addDays(from, -length));
+  const totals = (r) => {
+    const t = { count: 0, gross: 0, exp: 0, unpaid: 0, net: 0 };
+    r.forEach((x) => Object.keys(t).forEach((k) => (t[k] += x[k])));
+    return { ...t, avg: t.count ? t.gross / t.count : 0 };
+  };
+  const now = totals(rows), old = totals(before);
+
+  const points = (r) => {
+    const map = new Map();
+    r.forEach((x, i) => {
+      const k = group === "Daily" ? i : group === "Weekly" ? Math.floor(i / 7) : x.key.slice(0, 7);
+      const p = map.get(k) || { key: x.key, gross: 0, net: 0 };
+      p.gross += x.gross; p.net += x.net;
+      map.set(k, p);
+    });
+    return [...map.values()];
+  };
+  const pts = points(rows), oldPts = points(before).slice(0, pts.length);
+  const max = Math.max(100, ...pts.map((p) => p.gross), ...(compare ? oldPts.map((p) => p.gross) : [])) * 1.1;
+  const x = (i) => 70 + (pts.length < 2 ? 355 : (i * 710) / (pts.length - 1));
+  const y = (v) => 210 - (v / max) * 190;
+  const path = (p) => p.map((q, i) => `${i ? "L" : "M"}${x(i)},${y(q.gross)}`).join("");
+
+  const active = rows.filter((r) => r.count || r.exp).reverse();
+  const best = active.reduce((b, r) => (!b || r.gross > b.gross ? r : b), null);
+  const items = {};
+  rows.forEach((r) => r.list.forEach((o) => o.items.forEach((i) => { items[i.name] = (items[i.name] || 0) + Number(i.quantity || 1); })));
+  const top = Object.entries(items).sort((a, b) => b[1] - a[1])[0];
+  const losses = filtered ? 0 : active.filter((r) => r.net < 0).length;
+
+  const kpis = [["Total sales", "gross"], ["Orders", "count"], ["Average order", "avg"], ["Expenses", "exp", true], ["Net profit", "net"], ["Unpaid", "unpaid", true]];
+  const exportDays = () => {
+    const csv = [["Date", "Orders", "Sales", "GST", "Expenses", "Unpaid", "Net profit"],
+      ...active.map((r) => [r.key, r.count, r.gross, r.gst, filtered ? "" : r.exp, r.unpaid, filtered ? "" : r.net])].map((r) => r.join()).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = `sales-${from}-to-${to}.csv`;
+    a.click();
+  };
+  const Select = ({ value, set, options }) => <select value={value} onChange={(e) => set(e.target.value)} aria-label={options[0]}>{options.map((o) => <option key={o}>{o}</option>)}</select>;
+
   return (
     <>
-      <div className="dx-tabs">{["1D", "1W", "1M", "3M", "6M", "1Y"].map((r) => <button key={r} className={r === range ? "on" : ""} onClick={() => setRange(r)}>{r}</button>)}</div>
-      <div className="dx-cols">{bars.map((b, i) => (
-        <div key={i} title={`${b.label}: paid ${money(b.paid)}, unpaid ${money(b.due)}`}>
-          <span><i style={{ height: (b.due / max) * 100 + "%" }} /><i style={{ height: (b.paid / max) * 100 + "%" }} /></span>
-          <small>{count < 13 || i % Math.ceil(count / 8) === 0 ? b.label : ""}</small>
+      <div className="dx-filters">
+        <Select value={preset} set={setPreset} options={["Today", "Last 7 days", "Last 30 days", "This month", "All time", "Custom"]} />
+        {preset === "Custom" && ["from", "to"].map((k) => <input key={k} type="date" aria-label={k} value={custom[k]} onChange={(e) => e.target.value && setCustom({ ...custom, [k]: e.target.value })} />)}
+        <Select value={type} set={setType} options={["All types", ...Object.keys(TYPES)]} />
+        <Select value={pay} set={setPay} options={["All payments", "Cash", "UPI", "Card", "Unpaid"]} />
+      </div>
+
+      <div className="dx-boxes">
+          {kpis.map(([label, k, bad]) => {
+            const hide = filtered && (k === "exp" || k === "net");
+            const diff = old[k] ? ((now[k] - old[k]) / Math.abs(old[k])) * 100 : null;
+            return (
+              <div key={k} className="dx-card">
+                <small>{label}</small>
+                <b className={!hide && ((k === "net" && now.net < 0) || (k === "unpaid" && now.unpaid > 0)) ? "dx-red" : k === "net" && now.net > 0 ? "dx-green" : ""}>{hide ? "—" : k === "count" ? now.count : signed(now[k])}</b>
+                {hide || diff === null || preset === "All time" ? <small>No comparison</small> : <small className={diff === 0 ? "" : diff > 0 !== !!bad ? "dx-green" : "dx-red"}>{diff > 0 ? "▲" : diff < 0 ? "▼" : ""} {Math.abs(diff).toFixed(1)}% vs previous</small>}
+              </div>
+            );
+          })}
+      </div>
+
+      <section className="dx-card">
+        {filtered && <p><small>Expenses and net profit are hidden while filtering, because expenses aren’t tied to order type or payment.</small></p>}
+        <div className="dx-filters dx-tools">
+          <b>Revenue</b>
+          <label><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> Compare previous</label>
+          <Select value={group} set={setGroup} options={["Daily", "Weekly", "Monthly"]} />
         </div>
-      ))}</div>
-      <p className="dx-legend"><span><i style={{ background: "#ff9f43" }} />Paid</span><span><i style={{ background: "#ffe0c2" }} />Unpaid</span></p>
+        <svg viewBox="0 0 800 235" className="dx-chart" role="img" aria-label="Revenue chart">
+          {[0, 0.5, 1].map((f) => <g key={f}><line x1="70" x2="780" y1={y(max * f)} y2={y(max * f)} /><text x="62" y={y(max * f) + 4} textAnchor="end">{money(max * f)}</text></g>)}
+          {pts.length > 1 && <path d={`${path(pts)}L780,210L70,210Z`} fill="#16a34a1c" />}
+          {compare && <path d={path(oldPts)} fill="none" stroke="#94a3b8" strokeDasharray="5 4" />}
+          <path d={path(pts)} fill="none" stroke="#16a34a" strokeWidth="2.5" />
+          {pts.map((p, i) => (
+            <g key={p.key} onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}>
+              <circle cx={x(i)} cy={y(p.gross)} r="10" fill="transparent" />
+              <circle cx={x(i)} cy={y(p.gross)} r="3.5" fill={!filtered && p.net < 0 ? "#dc2626" : "#16a34a"} />
+              {i % Math.ceil(pts.length / 8) === 0 && <text x={x(i)} y="230" textAnchor="middle">{nice(p.key).slice(0, -3)}</text>}
+            </g>
+          ))}
+        </svg>
+        <p className="dx-legend">{hover ? `${group === "Daily" ? "" : "From "}${nice(hover.key)}: sales ${money(hover.gross)}${filtered ? "" : `, net ${signed(hover.net)}`}` : "Point at a dot for details. A red dot means a loss."}</p>
+      </section>
+
+      <div className="dx-strip dx-card">
+        <div><small>Best day</small><b className="dx-green">{best?.gross ? `${nice(best.key)}, ${money(best.gross)}` : "—"}</b></div>
+        <div><small>Top item</small><b>{top ? `${top[0]} (${top[1]} sold)` : "—"}</b></div>
+        <div><small>Loss days</small><b className={losses ? "dx-red" : "dx-green"}>{filtered ? "—" : losses}</b></div>
+      </div>
+
+      <Card title="Daily breakdown" action="Export CSV" onAction={exportDays}>
+        <div className="dx-scroll"><table>
+          <thead><tr>{["Date", "Orders", "Sales", "GST", "Expenses", "Unpaid", "Net profit"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>
+            {(all ? active : active.slice(0, 7)).map((r) => (
+              <tr key={r.key} onClick={() => setDay(r)}>
+                <td><button className="dx-link">{nice(r.key)}</button></td><td>{r.count}</td><td>{money(r.gross)}</td><td>{money(r.gst)}</td>
+                <td className={r.exp ? "dx-red" : ""}>{filtered ? "—" : money(r.exp)}</td><td className={r.unpaid ? "dx-red" : ""}>{money(r.unpaid)}</td>
+                <td className={filtered ? "" : r.net < 0 ? "dx-red" : "dx-green"}>{filtered ? "—" : signed(r.net)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+        {!active.length && <p>No sales or expenses in this period.</p>}
+        {active.length > 7 && <button className="dx-link" onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${active.length} days`}</button>}
+        <p><small>Net profit is sales minus GST and the expenses you record, including unpaid bills.</small></p>
+      </Card>
+
+      {day && (
+        <div className="dx-modal" onClick={() => setDay(null)}>
+          <div className="dx-card" onClick={(e) => e.stopPropagation()}>
+            <header><h3>{nice(day.key)}</h3><button className="dx-link" onClick={() => setDay(null)}>Close</button></header>
+            {day.list.map((o) => <p className="dx-row" key={o.id}><span>{o.number}, {o.customer}</span><b>{money(o.total)}</b></p>)}
+            {!day.list.length && <p>Only expenses were recorded on this day.</p>}
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -4744,7 +4816,6 @@ function Extras({ orders, go }) {
   return (
     <>
       <div className="dx-grid">
-        <Card title="Sales by period"><RangeChart orders={orders} /></Card>
         <Card title="Overall information" action="View reports" onAction={() => go("Reports")}>
           {[["Staff", getSavedData("restaurantStaff", []).length], ["Customers", cust.length], ["Orders", orders.length]].map(([n, v]) => <p className="dx-row" key={n}><span>{n}</span><b>{v}</b></p>)}
           <h3>Customers overview</h3>
@@ -4858,7 +4929,6 @@ function InventoryPage() {
 }
 
 function ModernDashboard({ orders, tables, loading, error, search = "", currencySymbol = "₹", onNavigate: go }) {
-  const [days, setDays] = useState(7);
   const [q, setQ] = useState("");
   const [pay, setPay] = useState("All");
   const [open, setOpen] = useState(null);
@@ -4881,19 +4951,6 @@ function ModernDashboard({ orders, tables, loading, error, search = "", currency
   const low = getSavedData("restaurantInventory", []).filter((i) => stockOf(i) !== "In stock");
   const day = new Date().toLocaleDateString("en-CA");
   const spent = getSavedData("restaurantExpenses", []).filter((e) => e.date === day).reduce((s, e) => s + Number(e.amount || 0), 0);
-  const kpis = [
-    ["₹", "Today’s sales", money(rev), "#ff9f43", "Reports"],
-    ["🧾", "Today’s orders", today.length, "#0b2b4a", "Kitchen"],
-    ["🍽️", "Active tables", `${busy} / ${tables.length}`, "#0e9384", "Tables"],
-    ["📈", "Average order", money(today.length ? rev / today.length : 0), "#155eef", "Reports"],
-  ];
-  const metrics = [
-    ["Profit today", money(rev - spent), "Sales minus expenses", "Daily Closing"],
-    ["Unpaid amount", money(total(valid.filter((o) => o.pay === "Unpaid"))), "All open bills", "Tables"],
-    ["Expenses today", money(spent), "From daily closing", "Daily Closing"],
-    ["Total sales", money(total(valid)), change === null ? "All time" : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}% today vs yesterday`, "Reports"],
-  ];
-
   const status = ["Completed", "Preparing", "Pending"].map((s, i) =>
     [s, today.filter((o) => o.status === s).length, ["#059669", "#f59e0b", "#e5322d"][i]]);
   let acc = 0;
@@ -4924,7 +4981,7 @@ function ModernDashboard({ orders, tables, loading, error, search = "", currency
   return (
     <div className="dx">
       <div className="dx-head">
-        <div><h2>Welcome, Admin</h2><p>You have <em>{today.length}</em> orders today.</p></div>
+        <div><h2>Reports dashboard</h2><p>You have <em>{today.length}</em> orders today.</p></div>
         <button className="dx-add" onClick={() => go("POS / Orders")}>+ New order</button>
       </div>
       {!hide && low.length > 0 && (
@@ -4934,23 +4991,11 @@ function ModernDashboard({ orders, tables, loading, error, search = "", currency
       {error && <p className="dx-note">Orders could not be loaded: {error}. Reload the page to try again.</p>}
       {!loading && !error && !all.length && <p className="dx-note">No orders yet. Place your first order to see figures here.</p>}
 
-      <div className="dx-kpis">
-        {kpis.map(([icon, label, value, color, page]) => (
-          <button key={label} className="dx-solid" style={{ background: color }} onClick={() => go(page)}><i>{icon}</i><span>{label}<strong>{value}</strong></span></button>
-        ))}
-      </div>
-      <div className="dx-kpis">
-        {metrics.map(([label, value, note, page]) => (
-          <div key={label} className="dx-card"><p className="dx-big">{value}</p><p>{label}</p><p className="dx-row"><small>{note}</small><button className="dx-link" onClick={() => go(page)}>View all</button></p></div>
-        ))}
-      </div>
+      <GreenReport orders={valid} />
 
       <Extras orders={valid} go={go} />
 
-      <div className="dx-grid">
-        <Card title="Sales overview" action={days === 7 ? "Show 30 days" : "Show 7 days"} onAction={() => setDays(days === 7 ? 30 : 7)}>
-          <AreaChart orders={valid} days={days} />
-        </Card>
+      <div className="dx-rgrid">
         <Card title="Order tracking" action="View kitchen" onAction={() => go("Kitchen")}>
           <ul className="dx-track">
             {all.slice(0, 5).map((o) => (
